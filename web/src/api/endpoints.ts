@@ -111,6 +111,9 @@ export const ai = {
   cancel: (actionId: string) => api.post<AiActionResult>(`/ai/actions/${encodeURIComponent(actionId)}/cancel`),
   /** Reads a receipt photo or PDF invoice. Nothing is saved: the user reviews the result first. */
   extract: (b: ExtractInput) => request<Extraction>('POST', '/ai/extract', { body: b, timeoutMs: AI_REQUEST_TIMEOUT_MS }),
+  /** Turns a recorded voice note (16 kHz mono WAV, base64) into text. Nothing is saved. */
+  transcribe: (data_base64: string) =>
+    request<{ text: string; duration_seconds: number }>('POST', '/ai/transcribe', { body: { mime_type: 'audio/wav', data_base64 }, timeoutMs: AI_REQUEST_TIMEOUT_MS }),
 };
 
 export const budgets = {

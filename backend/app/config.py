@@ -77,6 +77,13 @@ class Settings(BaseSettings):
     ai_extract_max_file_bytes: int = 6_000_000           # decoded file size limit
     ai_extract_max_request_bytes: int = 8_388_608        # body limit for /ai/extract only (base64 + JSON)
 
+    # Voice notes (POST /ai/transcribe): 16 kHz mono WAV from the browser, sent to an audio-capable model.
+    ai_audio_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+    ai_transcribe_per_user_per_minute: int = 20
+    ai_transcribe_max_seconds: int = 120
+    ai_transcribe_max_file_bytes: int = 5_000_000        # 2 min of 16 kHz 16-bit mono is ~3.8 MB
+    ai_transcribe_max_request_bytes: int = 7_000_000
+
     @model_validator(mode="after")
     def _production_guards(self) -> Settings:
         if self.app_env == "production":

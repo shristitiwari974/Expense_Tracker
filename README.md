@@ -83,7 +83,8 @@ from origins listed in its `CORS_ALLOWED_ORIGINS`. `npm run build` writes the st
 One app shell with Home, Activity, Ask AI, Reports, Budgets and Settings. Transaction details and the entry
 form open as drawers (bottom sheets on phones) driven by the URL (`?txn=`, `?new=`, `?edit=`). The assistant
 reads receipt photos and PDF invoices via `POST /ai/extract` (nothing is saved until you confirm) and takes
-voice input through the browser's speech recognition (Chrome, Edge, Safari). UI components live in
+voice notes: the browser records audio, converts it to WAV and `POST /ai/transcribe` turns it into text
+(works in Chrome, Safari incl. iPhone, Edge, Firefox and Android; needs https or localhost for the mic). UI components live in
 `src/components/ui` (shadcn), app components in `src/components/app`, screens in `src/views`, and the pure
 period/analytics maths (unit-tested) in `src/lib`.
 

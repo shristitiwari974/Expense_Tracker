@@ -121,7 +121,8 @@ def create_app() -> FastAPI:
         return response
 
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_bytes,
-                       path_limits={f"{API_PREFIX}/ai/extract": settings.ai_extract_max_request_bytes})
+                       path_limits={f"{API_PREFIX}/ai/extract": settings.ai_extract_max_request_bytes,
+                                    f"{API_PREFIX}/ai/transcribe": settings.ai_transcribe_max_request_bytes})
     if settings.cors_origins:
         app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
                            allow_methods=["GET", "POST", "PATCH", "DELETE"],

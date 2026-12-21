@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowUp, Camera, FileText, Image as ImageIcon, Mic, Pause, Paperclip, Play, Plus, Square, X,
+  ArrowUp, Camera, FileText, Image as ImageIcon, Mic, Pause, Paperclip, Play, Plus, X, Loader2,
 } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import { ai } from '@/api/endpoints';
@@ -17,7 +17,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useOverlay, useReducedMotion } from '@/hooks/use-app';
 import { cn } from '@/lib/utils';
-import { FileProblem, prepareFile, useVoice, voiceSupported } from './media';
+import { FileProblem, prepareFile, useVoice } from './media';
 import {
   Actions, AssistantText, AttachmentChip, ErrorBubble, ExtractionCard, RetryLink, StatusLine, Thinking,
 } from './messages';
@@ -61,16 +61,20 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
 // ---------------------------------------------------------------- composer
 
 function Composer({ onSend, onFile, busy, autoFocus }: { onSend: (text: string, voice?: boolean) => void; onFile: (f: File) => void; busy: boolean; autoFocus?: boolean }) {
-  const { prefs } = useAuth();
   const [text, setText] = useState('');
   const ta = useRef<HTMLTextAreaElement>(null);
   const photo = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const pdf = useRef<HTMLInputElement>(null);
   const any = useRef<HTMLInputElement>(null);
-  const voice = useVoice(prefs?.ui_language === 'hi' ? 'hi-IN' : 'en-IN');
-  const canVoice = voiceSupported();
-  const recording = voice.state === 'recording' || voice.state === 'paused' || voice.state === 'starting';
+  const transcribe = useCallback(async (b64: string) => (await ai.transcribe(b64)).text, []);
+  const voice = useVoice(transcribe);
+  const recording = voice.state === 'recording' || voice.state === 'paused' || voice.state === 'starting' || voice.state === 'transcribing';
+  const transcribing = voice.state === 'transcribing';
+  const sendVoice = async (again = false) => {
+    const t = again ? await voice.retry() : await voice.finish();
+    if (t) onSend(t, true);
+  };
 
   useEffect(() => {
     const el = ta.current;
@@ -99,25 +103,35 @@ function Composer({ onSend, onFile, busy, autoFocus }: { onSend: (text: string, 
 
   return (
     <div className="relative">
-      {voice.error && (
-        <div role="alert" className="mb-2 flex items-center gap-2 rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
-          {voice.error}<button type="button" className="ml-auto" aria-label="Dismiss" onClick={voice.dismissError}><X className="size-3.5" /></button>
-        </div>
-      )}
+      <AnimatePresence>
+        {voice.error && (
+          <motion.div role="alert" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }}
+            className="mb-2 flex items-start gap-2 rounded-xl bg-danger-soft px-3.5 py-2.5 text-[13px] leading-snug text-danger">
+            <span className="flex-1 pt-0.5">{voice.error}</span>
+            {voice.canRetry && voice.state === 'error' && (
+              <button type="button" className="shrink-0 rounded-full bg-danger px-3 py-1 text-xs font-medium text-white" onClick={() => void sendVoice(true)}>Try again</button>
+            )}
+            <button type="button" className="-mr-1 grid size-7 shrink-0 place-items-center rounded-full" aria-label="Dismiss" onClick={voice.dismissError}><X className="size-4" /></button>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div className="rounded-[22px] border bg-card p-2 shadow-soft transition-[box-shadow,border-color] duration-300 focus-within:border-foreground/25 focus-within:shadow-[0_0_0_4px_color-mix(in_oklab,var(--lime)_35%,transparent),var(--shadow-soft)]">
         <AnimatePresence mode="wait" initial={false}>
           {recording ? (
             <motion.div key="rec" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="px-2 pt-2">
               <div className="flex items-center gap-3">
-                <span className="relative flex size-2.5" aria-hidden>
+                <span className="relative flex size-2.5 shrink-0" aria-hidden>
                   {voice.state === 'recording' && <span className="absolute inline-flex size-full animate-ping rounded-full bg-danger opacity-60" />}
-                  <span className="relative inline-flex size-2.5 rounded-full bg-danger" />
+                  <span className={cn('relative inline-flex size-2.5 rounded-full', transcribing ? 'bg-muted-foreground' : 'bg-danger')} />
                 </span>
-                <span className="num w-10 text-sm font-medium" aria-live="off">{mmss(voice.seconds)}</span>
+                <span className="num w-10 shrink-0 text-sm font-medium" aria-live="off">{mmss(voice.seconds)}</span>
                 <Waveform levels={voice.levels} paused={voice.state !== 'recording'} />
               </div>
-              <p className="mt-2 min-h-5 text-[15px] text-muted-foreground" aria-live="polite">
-                {voice.transcript || (voice.state === 'paused' ? 'Paused' : 'Listening… say something like “₹450 on dinner and ₹200 on a cab”')}
+              <p className="mt-2 flex min-h-5 items-center gap-2 text-[14.5px] leading-snug text-muted-foreground" aria-live="polite">
+                {transcribing ? <><Loader2 className="size-4 shrink-0 animate-spin" /> Turning your voice note into text…</>
+                  : voice.state === 'starting' ? 'Starting the microphone…'
+                    : voice.state === 'paused' ? 'Paused. Resume, or send what you have.'
+                      : 'Recording… say something like “₹450 on dinner and ₹200 on a cab”'}
               </p>
             </motion.div>
           ) : (
@@ -133,14 +147,14 @@ function Composer({ onSend, onFile, busy, autoFocus }: { onSend: (text: string, 
         <div className="mt-1 flex items-center gap-1">
           {recording ? (
             <>
-              <Button variant="ghost" size="sm" className="rounded-full" onClick={voice.cancel}><X /> Cancel</Button>
-              <Button variant="ghost" size="icon" className="rounded-full" aria-label={voice.state === 'paused' ? 'Resume recording' : 'Pause recording'}
-                onClick={voice.state === 'paused' ? voice.resume : voice.pause} disabled={voice.state === 'starting'}>
+              <Button variant="ghost" className="h-10 rounded-full px-3" onClick={voice.cancel}><X /> Cancel</Button>
+              <Button variant="ghost" size="icon" className="size-10 rounded-full" aria-label={voice.state === 'paused' ? 'Resume recording' : 'Pause recording'}
+                onClick={voice.state === 'paused' ? voice.resume : voice.pause} disabled={voice.state === 'starting' || transcribing}>
                 {voice.state === 'paused' ? <Play /> : <Pause />}
               </Button>
-              <Button size="sm" className="ml-auto rounded-full" disabled={!voice.transcript || busy}
-                onClick={() => { const t = voice.finish(); if (t) onSend(t, true); }}>
-                <Square className="size-3 fill-current" /> Stop & send
+              <Button className="ml-auto h-10 rounded-full px-4" disabled={voice.seconds < 1 || busy || transcribing || voice.state === 'starting'}
+                onClick={() => void sendVoice()}>
+                {transcribing ? <Loader2 className="animate-spin" /> : <ArrowUp />} {transcribing ? 'Sending' : 'Send'}
               </Button>
             </>
           ) : (
@@ -149,7 +163,7 @@ function Composer({ onSend, onFile, busy, autoFocus }: { onSend: (text: string, 
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="rounded-full" aria-label="Attach a receipt or invoice"><Plus /></Button>
+                      <Button variant="ghost" size="icon" className="size-10 rounded-full" aria-label="Attach a receipt or invoice"><Plus /></Button>
                     </DropdownMenuTrigger>
                   </TooltipTrigger>
                   <TooltipContent>Attach</TooltipContent>
@@ -169,14 +183,12 @@ function Composer({ onSend, onFile, busy, autoFocus }: { onSend: (text: string, 
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span tabIndex={canVoice ? -1 : 0}>
-                    <Button variant="ghost" size="icon" className="rounded-full" aria-label="Record a voice message" disabled={!canVoice || busy} onClick={voice.start}><Mic /></Button>
-                  </span>
+                  <Button variant="ghost" size="icon" className="size-10 rounded-full" aria-label="Record a voice message" disabled={busy} onClick={() => void voice.start()}><Mic /></Button>
                 </TooltipTrigger>
-                <TooltipContent>{canVoice ? 'Voice' : 'Voice input needs Chrome, Edge or Safari'}</TooltipContent>
+                <TooltipContent>Voice note</TooltipContent>
               </Tooltip>
               <span className="ml-auto hidden pr-2 text-[11px] text-muted-foreground md:inline">Enter to send · Shift+Enter for a new line</span>
-              <Button size="icon" className="rounded-full" aria-label="Send" disabled={!text.trim() || busy} onClick={submit}>
+              <Button size="icon" className="ml-auto size-10 rounded-full md:ml-0" aria-label="Send" disabled={!text.trim() || busy} onClick={submit}>
                 <ArrowUp />
               </Button>
             </>
@@ -396,9 +408,9 @@ export default function AssistantView() {
           </div>
         )}
 
-        <div className="sticky bottom-0 z-10 -mx-4 bg-gradient-to-t from-background via-background/95 to-transparent px-4 pt-6 pb-3 md:-mx-0 md:px-0 md:pb-6">
+        <div className="sticky bottom-[calc(4.9rem+env(safe-area-inset-bottom))] z-10 -mx-4 bg-gradient-to-t from-background via-background/95 to-transparent px-4 pt-5 pb-2 after:absolute after:inset-x-0 after:top-full after:h-28 after:bg-background md:bottom-0 md:-mx-0 md:px-0 md:pt-6 md:pb-6 md:after:hidden">
           <Composer onSend={send} onFile={onFile} busy={busy} autoFocus={!('ontouchstart' in window)} />
-          <p className="mt-2 text-center text-[11px] text-muted-foreground">
+          <p className="mt-2 hidden text-center text-[11px] text-muted-foreground md:block">
             The assistant saves through the same checks as manual entries. Deleting always needs your click.
           </p>
         </div>

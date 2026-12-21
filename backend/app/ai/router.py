@@ -4,6 +4,7 @@
   POST /ai/actions/{id}/confirm     the user's tap that actually deletes a proposed transaction
   POST /ai/actions/{id}/cancel      dismiss a proposed deletion
   POST /ai/extract                  read a receipt / invoice (image or PDF) into a suggested expense; saves nothing
+  POST /ai/transcribe               turn a recorded voice note (WAV) into text; saves nothing
 
 Identity comes only from the bearer token; the request body cannot name a user.
 """
@@ -19,6 +20,7 @@ from pydantic import Field
 from app.accounts import service as accounts
 from app.ai import extract as extractor
 from app.ai import store
+from app.ai import transcribe as transcriber
 from app.ai.llm import LLM, LLMUnavailable, NvidiaLLM
 from app.ai.orchestrator import build_history, context_block, history_note, run_turn
 from app.ai.tools import ToolContext
@@ -60,6 +62,19 @@ def get_doc_llm() -> extractor.DocumentLLM:
 
 
 DocLLMDep = Annotated[extractor.DocumentLLM, Depends(get_doc_llm)]
+
+
+@lru_cache
+def _default_audio_llm() -> transcriber.AudioLLM:
+    return transcriber.NvidiaAudioLLM(get_settings())
+
+
+def get_audio_llm() -> transcriber.AudioLLM:
+    """FastAPI dependency; tests override it with a fake."""
+    return _default_audio_llm()
+
+
+AudioLLMDep = Annotated[transcriber.AudioLLM, Depends(get_audio_llm)]
 
 
 class ChatIn(StrictModel):
@@ -183,3 +198,29 @@ def extract_document(body: ExtractIn, auth: Auth, llm: DocLLMDep) -> ExtractOut:
     log_event("ai.extract_completed", user_id=user_id, kind=body.kind, size_bytes=len(data),
               document_type=result["document_type"], confidence=result["confidence"])
     return ExtractOut(**result)
+
+
+class TranscribeIn(StrictModel):
+    mime_type: Literal["audio/wav"]
+    data_base64: str = Field(min_length=1, description="16 kHz mono PCM WAV, base64-encoded (max 2 minutes)")
+
+
+class TranscribeOut(ResponseModel):
+    text: str
+    duration_seconds: float
+
+
+@router.post("/transcribe", response_model=TranscribeOut, summary="Turn a voice note into text; nothing is saved")
+def transcribe_voice(body: TranscribeIn, auth: Auth, llm: AudioLLMDep) -> TranscribeOut:
+    settings = get_settings()
+    ratelimit.hit("ai_transcribe", auth.user_id, limit=settings.ai_transcribe_per_user_per_minute, window_seconds=60)
+    wav = transcriber.decode_audio(body.data_base64, max_bytes=settings.ai_transcribe_max_file_bytes,
+                                   max_seconds=settings.ai_transcribe_max_seconds)
+    seconds = round(transcriber.wav_duration_seconds(wav), 1)
+    try:
+        text = transcriber.transcribe(llm, wav)
+    except LLMUnavailable as e:
+        raise AIUnavailable(e.message, details={"reason": e.reason}) from e
+    # The audio and the words are never logged; only their size.
+    log_event("ai.transcribe_completed", user_id=auth.user_id, seconds=seconds, chars=len(text))
+    return TranscribeOut(text=text, duration_seconds=seconds)

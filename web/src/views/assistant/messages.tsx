@@ -309,7 +309,7 @@ export function Thinking({ since }: { since: number }) {
           <motion.span key={i} className="size-1.5 rounded-full bg-foreground" animate={{ opacity: [0.2, 1, 0.2] }} transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.18 }} />
         ))}
       </span>
-      {secs < 12 ? 'Working on it' : 'Still working — the server may be waking up'}
+      {secs < 12 ? 'Working on it' : secs < 45 ? 'Still working — the AI is taking a little longer than usual' : 'Still working — the server may have been asleep; this can take up to a minute'}
     </div>
   );
 }
