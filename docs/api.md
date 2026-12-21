@@ -17,7 +17,7 @@ when `APP_ENV=production`).
   `reauthentication_required`/`system_category` 403, `not_found` 404 (also for other users' resources),
   `version_conflict`/`idempotency_key_reused`/domain conflicts 409, `payload_too_large` 413,
   `rate_limited` 429 (+`Retry-After`), `internal_error` 500, `service_unavailable` 503.
-* Body limit 1 MB. Responses carry `X-Request-ID`, `Cache-Control: no-store` and security headers.
+* Body limit 1 MB (8 MB for `POST /ai/extract` only). Responses carry `X-Request-ID`, `Cache-Control: no-store` and security headers.
 
 ## Auth
 | Method | Path | Auth | Body → Response |
@@ -79,12 +79,33 @@ when `APP_ENV=production`).
 | GET/PATCH | /recurring/{id} | PATCH requires version; schedule edits recompute next occurrence |
 | POST | /recurring/{id}/activate · /deactivate · /record · /skip | record = post the due occurrence to the ledger |
 
+## Budgets
+Monthly spending limits in one currency: one **overall** budget (`category_id: null`) and/or one per
+**expense** category, per currency. A budget applies to every month; its status is computed for the month
+you ask for. `spent` uses the ledger's own rules (same numbers as `GET /transactions/summary`): completed,
+non-deleted expenses minus refunds in that currency and month (user's timezone). A refund counts against
+the category of the expense it refunds. Transfers, income, pending and other-currency entries are ignored.
+
+| Method & path | Purpose |
+|---|---|
+| `GET /budgets?month=YYYY-MM&currency=XXX` | Both optional (default: this month in your timezone, your preferred currency). → `{month, currency, date_from, date_to, overall: BudgetStatus \| null, categories: [BudgetStatus] (most used first), total_spent_minor}` |
+| `POST /budgets` | `{amount: "5000.00", category_id?: str \| null, currency?}` → 201 BudgetStatus for the current month. 409 `budget_exists` if that (category, currency) already has one; 404 unknown/other user's category; 422 `category_kind_mismatch` (income category) / `category_archived`. |
+| `PATCH /budgets/{id}` | `{amount, version}` → BudgetStatus. 409 `version_conflict` on a stale version. |
+| `DELETE /budgets/{id}?version=N` | 204. 409 on a stale version; 404 for unknown / other users' budgets. |
+
+`BudgetStatus = {id, category: {id, name, color, icon} | null, amount_minor, amount, currency, spent_minor,
+remaining_minor (negative when over), percent_used ("85.0", one decimal), status: "ok" | "warning" (≥ 80 %) |
+"over" (spent > amount), version, created_at, updated_at}`. Create/update/delete are recorded as security
+audit events (`budget.created` / `budget.updated` / `budget.deleted`); budgets are in the data export and
+removed with the account.
+
 ## AI assistant
 | Method & path | Purpose |
 |---|---|
 | `POST /ai/chat` (Idempotency-Key) | One chat turn: `{message, conversation_id?}` → `{conversation_id, reply, actions[], degraded, idempotent_replay}`. 503 `ai_unavailable` when the model can't be used; nothing is changed in that case. |
 | `POST /ai/actions/{id}/confirm` | Carries out a deletion the assistant proposed (the user's tap). 409 if it expired, was cancelled or the entry changed. |
 | `POST /ai/actions/{id}/cancel` | Discards the proposal. |
+| `POST /ai/extract` | Reads a receipt or invoice. Body (JSON): `{kind: "image" \| "pdf", mime_type: "image/jpeg" \| "image/png" \| "image/webp" \| "application/pdf", data_base64, filename?}`. → `{document_type: "receipt" \| "invoice" \| "other", merchant, title, date: "YYYY-MM-DD" \| null, currency, total: decimal string \| null, items: [{description, amount}], suggested_category: {id, name} \| null, payment_method_hint, confidence: "high" \| "medium" \| "low", warnings: [str]}`. **Nothing is saved**: the app pre-fills an expense form the user confirms. Images go to the vision model (`AI_VISION_MODEL`); PDFs' text layer (pypdf) goes to `AI_MODEL`. Amounts are checked against the currency, dates must be real and not in the future, the category must be one of the user's active expense categories. 413 `payload_too_large` (> 6 MB decoded), 422 `validation_failed` (bad base64 / type mismatch), 422 `unreadable_document` (unusable result, or a scanned PDF without text — send a photo), 429 (10/min per user), 503 `ai_unavailable`. Document contents are never logged. |
 
 Details: [ai-assistant.md](ai-assistant.md).
 

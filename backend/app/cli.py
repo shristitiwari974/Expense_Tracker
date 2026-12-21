@@ -15,6 +15,8 @@ from app.core.logging import configure_logging
 def main(argv: list[str]) -> int:
     configure_logging()
     import app.accounts.service  # noqa: F401  (registers lifecycle participants)
+    import app.ai.store  # noqa: F401
+    import app.budgets.service  # noqa: F401
     import app.ledger.hooks  # noqa: F401
     import app.users.service  # noqa: F401
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any, Protocol
 
@@ -95,6 +96,34 @@ def from_openai_response(r: Any) -> SimpleNamespace:
                            usage=getattr(r, "usage", None))
 
 
+def make_client(settings: Settings) -> openai.OpenAI:
+    if not settings.nvidia_api_key:
+        raise LLMUnavailable("not_configured", "The AI assistant isn't set up on the server yet.")
+    return openai.OpenAI(base_url=settings.ai_base_url, api_key=settings.nvidia_api_key,
+                         timeout=settings.ai_request_timeout_seconds, max_retries=2)
+
+
+def call_provider(fn: Callable[[], Any]) -> Any:
+    """Run one provider request, turning every provider failure into LLMUnavailable (no secrets logged)."""
+    try:
+        return fn()
+    except (openai.AuthenticationError, openai.PermissionDeniedError) as e:
+        log_event("ai.provider_auth_failed", level=logging.ERROR, status=getattr(e, "status_code", None))
+        raise LLMUnavailable("not_configured", "The AI service rejected the server's API key.") from e
+    except openai.RateLimitError as e:
+        log_event("ai.provider_rate_limited", level=logging.WARNING)
+        raise LLMUnavailable("busy", "The AI assistant is busy right now. Please try again shortly.") from e
+    except openai.APIConnectionError as e:  # includes timeouts
+        log_event("ai.provider_unreachable", level=logging.WARNING, exc_type=type(e).__name__)
+        raise LLMUnavailable("unreachable", "Couldn't reach the AI service. Please try again.") from e
+    except openai.APIStatusError as e:
+        log_event("ai.provider_error", level=logging.ERROR, status=e.status_code)
+        raise LLMUnavailable("provider_error", "The AI service returned an error. Please try again.") from e
+    except openai.OpenAIError as e:
+        log_event("ai.provider_error", level=logging.ERROR, exc_type=type(e).__name__)
+        raise LLMUnavailable("provider_error", "The AI service returned an error. Please try again.") from e
+
+
 class NvidiaLLM:
     def __init__(self, settings: Settings):
         self.model = settings.ai_model
@@ -102,40 +131,21 @@ class NvidiaLLM:
         self._client: openai.OpenAI | None = None
 
     def _get_client(self) -> openai.OpenAI:
-        if not self._settings.nvidia_api_key:
-            raise LLMUnavailable("not_configured", "The AI assistant isn't set up on the server yet.")
         if self._client is None:
-            self._client = openai.OpenAI(base_url=self._settings.ai_base_url, api_key=self._settings.nvidia_api_key,
-                                         timeout=self._settings.ai_request_timeout_seconds, max_retries=2)
+            self._client = make_client(self._settings)
         return self._client
 
     def respond(self, *, system: list[dict[str, Any]], messages: list[dict[str, Any]],
                 tools: list[dict[str, Any]]) -> Any:
         client = self._get_client()
-        try:
-            r = client.chat.completions.create(
-                model=self.model,
-                messages=to_openai_messages(system, messages),  # type: ignore[arg-type]
-                tools=to_openai_tools(tools),  # type: ignore[arg-type]
-                tool_choice="auto",
-                temperature=self._settings.ai_temperature,
-                max_tokens=self._settings.ai_max_output_tokens,
-            )
-        except (openai.AuthenticationError, openai.PermissionDeniedError) as e:
-            log_event("ai.provider_auth_failed", level=logging.ERROR, status=getattr(e, "status_code", None))
-            raise LLMUnavailable("not_configured", "The AI service rejected the server's API key.") from e
-        except openai.RateLimitError as e:
-            log_event("ai.provider_rate_limited", level=logging.WARNING)
-            raise LLMUnavailable("busy", "The AI assistant is busy right now. Please try again shortly.") from e
-        except openai.APIConnectionError as e:  # includes timeouts
-            log_event("ai.provider_unreachable", level=logging.WARNING, exc_type=type(e).__name__)
-            raise LLMUnavailable("unreachable", "Couldn't reach the AI service. Please try again.") from e
-        except openai.APIStatusError as e:
-            log_event("ai.provider_error", level=logging.ERROR, status=e.status_code)
-            raise LLMUnavailable("provider_error", "The AI service returned an error. Please try again.") from e
-        except openai.OpenAIError as e:
-            log_event("ai.provider_error", level=logging.ERROR, exc_type=type(e).__name__)
-            raise LLMUnavailable("provider_error", "The AI service returned an error. Please try again.") from e
+        r = call_provider(lambda: client.chat.completions.create(
+            model=self.model,
+            messages=to_openai_messages(system, messages),  # type: ignore[arg-type]
+            tools=to_openai_tools(tools),  # type: ignore[arg-type]
+            tool_choice="auto",
+            temperature=self._settings.ai_temperature,
+            max_tokens=self._settings.ai_max_output_tokens,
+        ))
         if not r.choices:
             raise LLMUnavailable("provider_error", "The AI service returned an empty answer. Please try again.")
         out = from_openai_response(r)

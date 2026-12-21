@@ -5,7 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { ApiError } from './api/client';
 import App from './App';
 import { AuthProvider } from './auth/AuthProvider';
-import './styles.css';
+import './index.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {

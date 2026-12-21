@@ -84,6 +84,15 @@ the user's index range. At very large per-user volumes the upgrade path is an At
 
 AI-made entries are ordinary `transactions` with `source: "ai_agent"`. Their audit records have the actor `{type: "ai_agent"}`.
 
+## Budgets (migration v0004)
+| Collection | Key fields | Constraints / indexes |
+|---|---|---|
+| `budgets` | user_id, category_id (expense category, or `null` = overall monthly budget), currency, amount_minor (int > 0), created_at, updated_at, version | Unique (user_id, category_id, currency). Validator enforces types, ISO currency, amount range and version ≥ 1. Updates and deletes filter on `version`. |
+
+Budgets store only the limit. Spending is never stored: it is computed on read from `transactions` by
+`ledger.summary.totals` (overall) and `ledger.summary.category_breakdown` (per category), the same code
+the summary endpoint and the assistant use. Exported in the `budgets` section; removed by account deletion.
+
 ## Transactions & concurrency
 Multi-document writes use `run_in_transaction` (snapshot read concern, majority write concern, driver
 retries for transient errors). Optimistic concurrency uses `version` in update filters; concurrent

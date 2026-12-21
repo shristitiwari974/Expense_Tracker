@@ -1,7 +1,7 @@
 import { api, request } from './client';
 import { AI_REQUEST_TIMEOUT_MS } from '../config';
 import type {
-  AiActionResult, AiChatResult, Account, AuditEntry, Category, Duplicate, Page, PaymentMethod, Preferences, Profile, Recurring, RefundInput,
+  AiActionResult, AiChatResult, Account, BudgetOverview, BudgetStatus, ExtractInput, Extraction, AuditEntry, Category, Duplicate, Page, PaymentMethod, Preferences, Profile, Recurring, RefundInput,
   Session, Summary, Transaction, TransactionDetail, TransactionInput, TransferInput, WriteResult,
 } from './types';
 import type { Tokens } from '../auth/tokenStore';
@@ -109,4 +109,13 @@ export const ai = {
   /** The user's explicit tap: this, not the assistant, deletes the transaction. */
   confirm: (actionId: string) => api.post<AiActionResult>(`/ai/actions/${encodeURIComponent(actionId)}/confirm`),
   cancel: (actionId: string) => api.post<AiActionResult>(`/ai/actions/${encodeURIComponent(actionId)}/cancel`),
+  /** Reads a receipt photo or PDF invoice. Nothing is saved: the user reviews the result first. */
+  extract: (b: ExtractInput) => request<Extraction>('POST', '/ai/extract', { body: b, timeoutMs: AI_REQUEST_TIMEOUT_MS }),
+};
+
+export const budgets = {
+  overview: (month?: string, currency?: string) => api.get<BudgetOverview>('/budgets', { month, currency }),
+  create: (b: { amount: string; category_id?: string | null; currency?: string }) => api.post<BudgetStatus>('/budgets', b),
+  update: (bid: string, amount: string, version: number) => api.patch<BudgetStatus>(`/budgets/${id(bid)}`, { amount, version }),
+  remove: (bid: string, version: number) => api.del<void>(`/budgets/${id(bid)}`, { version }),
 };

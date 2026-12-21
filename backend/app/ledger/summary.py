@@ -47,3 +47,28 @@ def totals(user_id: str, currency: str, start: datetime | None, end: datetime | 
         "transfer_count": counts["transfer"],
         "transaction_count": counts["expense"] + counts["income"] + counts["refund"],
     }
+
+
+def category_breakdown(user_id: str, currency: str, start: Any, end: Any) -> dict[str | None, int]:
+    """Net spending per category (expenses minus refunds), integer minor units, summed by MongoDB.
+    A refund counts against its own category, else the category of the expense it refunds. The values
+    always add up to summary.totals()'s net_spending for the same period."""
+    db = get_db()
+    match = {"user_id": user_id, "is_deleted": False, "status": "completed", "currency": currency,
+             "occurred_at": {"$gte": start, "$lt": end}}
+    out: dict[str | None, int] = {}
+    for row in db.transactions.aggregate([
+        {"$match": {**match, "type": "expense"}},
+        {"$group": {"_id": "$category_id", "total": {"$sum": "$amount_minor"}}},
+    ]):
+        out[row["_id"]] = out.get(row["_id"], 0) + int(row["total"])
+    for row in db.transactions.aggregate([
+        {"$match": {**match, "type": "refund"}},
+        {"$lookup": {"from": "transactions", "localField": "refund_of_id", "foreignField": "_id", "as": "orig",
+                     "pipeline": [{"$match": {"user_id": user_id}}, {"$project": {"category_id": 1}}]}},
+        {"$project": {"amount_minor": 1,
+                      "cat": {"$ifNull": ["$category_id", {"$arrayElemAt": ["$orig.category_id", 0]}]}}},
+        {"$group": {"_id": "$cat", "total": {"$sum": "$amount_minor"}}},
+    ]):
+        out[row["_id"]] = out.get(row["_id"], 0) - int(row["total"])
+    return out

@@ -71,7 +71,7 @@ $env:EXPO_PUBLIC_API_BASE_URL="http://10.0.2.2:8000"   # Android emulator; iOS s
 npx expo start
 ```
 
-### 4. Website (`web/`, React + Vite)
+### 4. Website (`web/`, React + Vite + Tailwind + shadcn/ui + Framer Motion)
 ```powershell
 cd web
 npm install
@@ -79,6 +79,13 @@ npm run dev        # http://localhost:5173, talks to the live API on Render by d
 ```
 Set `VITE_API_BASE_URL` (see `web/.env.example`) to use another backend. The backend only answers browsers
 from origins listed in its `CORS_ALLOWED_ORIGINS`. `npm run build` writes the static site to `web/dist/`.
+
+One app shell with Home, Activity, Ask AI, Reports, Budgets and Settings. Transaction details and the entry
+form open as drawers (bottom sheets on phones) driven by the URL (`?txn=`, `?new=`, `?edit=`). The assistant
+reads receipt photos and PDF invoices via `POST /ai/extract` (nothing is saved until you confirm) and takes
+voice input through the browser's speech recognition (Chrome, Edge, Safari). UI components live in
+`src/components/ui` (shadcn), app components in `src/components/app`, screens in `src/views`, and the pure
+period/analytics maths (unit-tested) in `src/lib`.
 
 ### Tests
 ```powershell

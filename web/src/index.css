@@ -1,0 +1,193 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/geist";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * Design tokens. Warm paper background, charcoal ink, one electric accent (lime) used sparingly for
+ * the AI and positive emphasis, a soft violet for secondary data. Radii stay small on purpose.
+ */
+:root {
+  --background: #f7f7f2;
+  --foreground: #17191c;
+  --card: #ffffff;
+  --card-foreground: #17191c;
+  --popover: #ffffff;
+  --popover-foreground: #17191c;
+  --primary: #17191c;
+  --primary-foreground: #f7f7f2;
+  --secondary: #efefe9;
+  --secondary-foreground: #17191c;
+  --muted: #efefe9;
+  --muted-foreground: #85888f;
+  --accent: #efefe9;
+  --accent-foreground: #17191c;
+  --destructive: #c8473f;
+  --border: #e9eae5;
+  --input: #e2e3dd;
+  --ring: #17191c;
+  --lime: #c7f36b;
+  --lime-ink: #2c3a06;
+  --violet: #b6a7f5;
+  --violet-ink: #3b2e86;
+  --positive: #2f7d4f;
+  --warning: #b7791f;
+  --warning-soft: #fbf1dc;
+  --danger: #c8473f;
+  --danger-soft: #f9e5e3;
+  --chart-1: #17191c;
+  --chart-2: #b6a7f5;
+  --chart-3: #c7f36b;
+  --chart-4: #85888f;
+  --chart-5: #d9d4c3;
+  --chart-6: #e7a07a;
+  --radius: 0.625rem;
+  --sidebar: #f2f2ec;
+  --shadow-soft: 0 1px 2px rgb(23 25 28 / 0.04), 0 8px 24px -12px rgb(23 25 28 / 0.12);
+}
+
+[data-theme="dark"] {
+  --background: #0e0f10;
+  --foreground: #f2f2ec;
+  --card: #16171a;
+  --card-foreground: #f2f2ec;
+  --popover: #1b1c1f;
+  --popover-foreground: #f2f2ec;
+  --primary: #f2f2ec;
+  --primary-foreground: #0e0f10;
+  --secondary: #202125;
+  --secondary-foreground: #f2f2ec;
+  --muted: #202125;
+  --muted-foreground: #8b8e95;
+  --accent: #232428;
+  --accent-foreground: #f2f2ec;
+  --destructive: #ef7a72;
+  --border: #26282c;
+  --input: #2d2f33;
+  --ring: #f2f2ec;
+  --lime-ink: #c7f36b;
+  --violet-ink: #c9bdfa;
+  --positive: #7fd1a0;
+  --warning: #f0c060;
+  --warning-soft: #2d2615;
+  --danger: #ef7a72;
+  --danger-soft: #2e1a19;
+  --chart-1: #f2f2ec;
+  --chart-4: #8b8e95;
+  --chart-5: #3a3b3f;
+  --sidebar: #121315;
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.6);
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Instrument Serif", ui-serif, Georgia, serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-lime: var(--lime);
+  --color-lime-ink: var(--lime-ink);
+  --color-violet: var(--violet);
+  --color-violet-ink: var(--violet-ink);
+  --color-positive: var(--positive);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-sidebar: var(--sidebar);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --shadow-soft: var(--shadow-soft);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "ss01", "cv11";
+  }
+  ::selection {
+    background: var(--lime);
+    color: #17191c;
+  }
+}
+
+@layer utilities {
+  /* Money and other figures: tabular, never broken across lines. */
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+    white-space: nowrap;
+  }
+  .font-display {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+  }
+  .eyebrow {
+    @apply text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground;
+  }
+  .hairline {
+    @apply border-border;
+  }
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+  .pb-safe {
+    padding-bottom: max(env(safe-area-inset-bottom), 0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+}

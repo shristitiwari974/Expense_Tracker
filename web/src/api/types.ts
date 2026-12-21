@@ -107,3 +107,27 @@ export interface AiChatResult {
   conversation_id: string; reply: string; actions: AiAction[]; degraded: boolean; idempotent_replay: boolean;
 }
 export interface AiActionResult { status: string; transaction_id: string | null; already_done: boolean }
+
+// ---------------------------------------------------------------- Budgets (GET/POST/PATCH/DELETE /budgets)
+
+export interface BudgetStatus {
+  id: string; category: { id: string; name: string; color: string | null; icon: string | null } | null;
+  amount_minor: number; amount: string; currency: string; spent_minor: number; remaining_minor: number;
+  percent_used: string; status: 'ok' | 'warning' | 'over'; version: number; created_at: string; updated_at: string;
+}
+export interface BudgetOverview {
+  month: string; currency: string; date_from: string; date_to: string; overall: BudgetStatus | null;
+  categories: BudgetStatus[]; total_spent_minor: number;
+}
+
+// ---------------------------------------------------------------- Receipt / invoice reading (POST /ai/extract)
+
+export interface ExtractInput {
+  kind: 'image' | 'pdf'; mime_type: string; data_base64: string; filename?: string;
+}
+export interface Extraction {
+  document_type: 'receipt' | 'invoice' | 'other'; merchant: string | null; title: string | null; date: string | null;
+  currency: string | null; total: string | null; items: { description: string; amount: string | null }[];
+  suggested_category: { id: string; name: string } | null; payment_method_hint: string | null;
+  confidence: 'high' | 'medium' | 'low'; warnings: string[];
+}

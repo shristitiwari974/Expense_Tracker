@@ -60,3 +60,29 @@ def test_demo_script_with_the_real_model(user: User) -> None:
     assert len(cards) == 1 and len(live_expenses(user)) == 2  # proposed only
     r = user.post(f"/api/v1/ai/actions/{cards[0]['action_id']}/confirm")
     assert r.status_code == 200 and len(live_expenses(user)) == 1
+
+
+def _read(u: User, data: bytes, kind: str, mime: str) -> dict[str, Any]:
+    import base64
+
+    r = u.post("/api/v1/ai/extract", {"kind": kind, "mime_type": mime, "data_base64": base64.b64encode(data).decode()})
+    if r.status_code == 503 and r.json()["error"]["code"] == "ai_unavailable":
+        pytest.skip(f"model provider unavailable: {r.json()['error']['details']}")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_receipt_photo_with_the_real_vision_model(user: User) -> None:
+    from tests.receipt_docs import render_png
+
+    out = _read(user, render_png(), "image", "image/png")
+    print("\nVISION:", {k: out[k] for k in ("merchant", "date", "total", "currency", "confidence")})
+    assert out["total"] == "200.00" and out["currency"] == "INR"
+
+
+def test_receipt_pdf_with_the_real_text_model(user: User) -> None:
+    from tests.receipt_docs import render_pdf
+
+    out = _read(user, render_pdf(), "pdf", "application/pdf")
+    assert out["total"] == "200.00" and out["date"] == "2026-12-10"
+    assert out["suggested_category"] and out["suggested_category"]["id"] == "sys-exp-food-dining"

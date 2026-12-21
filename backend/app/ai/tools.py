@@ -41,10 +41,10 @@ from app.core.util import (
     name_key,
     utcnow,
 )
-from app.db import get_db
 from app.ledger import categories, duplicates, search, summary
 from app.ledger import transactions as ledger
 from app.ledger.router import _outs
+from app.ledger.summary import category_breakdown
 
 MAX_SEARCH_RESULTS = 10
 MAX_CANDIDATES = 5
@@ -484,31 +484,6 @@ def period_bounds(period: str, today: Date, date_from: Date | None = None, date_
         n = (date_to - date_from).days + 1
         return date_from, date_to, date_from - timedelta(days=n), date_from - timedelta(days=1)
     raise ToolError(f"Unknown period '{period}'.", code="invalid_period")
-
-
-def category_breakdown(user_id: str, currency: str, start: Any, end: Any) -> dict[str | None, int]:
-    """Net spending per category (expenses minus refunds), integer minor units, summed by MongoDB.
-    A refund counts against its own category, else the category of the expense it refunds. The values
-    always add up to summary.totals()'s net_spending for the same period."""
-    db = get_db()
-    match = {"user_id": user_id, "is_deleted": False, "status": "completed", "currency": currency,
-             "occurred_at": {"$gte": start, "$lt": end}}
-    out: dict[str | None, int] = {}
-    for row in db.transactions.aggregate([
-        {"$match": {**match, "type": "expense"}},
-        {"$group": {"_id": "$category_id", "total": {"$sum": "$amount_minor"}}},
-    ]):
-        out[row["_id"]] = out.get(row["_id"], 0) + int(row["total"])
-    for row in db.transactions.aggregate([
-        {"$match": {**match, "type": "refund"}},
-        {"$lookup": {"from": "transactions", "localField": "refund_of_id", "foreignField": "_id", "as": "orig",
-                     "pipeline": [{"$match": {"user_id": user_id}}, {"$project": {"category_id": 1}}]}},
-        {"$project": {"amount_minor": 1,
-                      "cat": {"$ifNull": ["$category_id", {"$arrayElemAt": ["$orig.category_id", 0]}]}}},
-        {"$group": {"_id": "$cat", "total": {"$sum": "$amount_minor"}}},
-    ]):
-        out[row["_id"]] = out.get(row["_id"], 0) - int(row["total"])
-    return out
 
 
 def _pct(change: int, previous: int) -> str | None:

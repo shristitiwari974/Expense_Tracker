@@ -61,6 +61,12 @@ class PreconditionFailed(AppError):
     message = "This record was changed by another request. Reload it and try again."
 
 
+class PayloadTooLarge(AppError):
+    status_code = 413
+    code = "payload_too_large"
+    message = "Request body is too large."
+
+
 class RateLimited(AppError):
     status_code = 429
     code = "rate_limited"

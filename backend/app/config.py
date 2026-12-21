@@ -71,6 +71,11 @@ class Settings(BaseSettings):
     ai_history_messages: int = 12         # recent conversation messages sent as context
     ai_request_timeout_seconds: float = 60.0
     ai_messages_per_user_per_minute: int = 20
+    # Receipt / invoice reading (POST /ai/extract). Images go to a vision model; PDF text to ai_model.
+    ai_vision_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    ai_extract_per_user_per_minute: int = 10
+    ai_extract_max_file_bytes: int = 6_000_000           # decoded file size limit
+    ai_extract_max_request_bytes: int = 8_388_608        # body limit for /ai/extract only (base64 + JSON)
 
     @model_validator(mode="after")
     def _production_guards(self) -> Settings:

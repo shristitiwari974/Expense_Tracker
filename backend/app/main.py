@@ -30,17 +30,21 @@ def _error(status: int, code: str, message: str, details: Any = None, headers: d
 
 
 class BodySizeLimitMiddleware:
-    """Reject request bodies above MAX_REQUEST_BYTES, including chunked bodies without Content-Length."""
+    """Reject request bodies above MAX_REQUEST_BYTES, including chunked bodies without Content-Length.
 
-    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
-        self.app, self.max_bytes = app, max_bytes
+    `path_limits` raises the limit for specific exact paths only (e.g. document upload for reading)."""
+
+    def __init__(self, app: ASGIApp, max_bytes: int, path_limits: dict[str, int] | None = None) -> None:
+        self.app, self.default_max_bytes = app, max_bytes
+        self.path_limits = path_limits or {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        max_bytes = self.path_limits.get(scope.get("path", ""), self.default_max_bytes)
         for name, value in scope.get("headers", []):
-            if name == b"content-length" and value.isdigit() and int(value) > self.max_bytes:
+            if name == b"content-length" and value.isdigit() and int(value) > max_bytes:
                 await _error(413, "payload_too_large", "Request body is too large.")(scope, receive, send)
                 return
         received = 0
@@ -50,7 +54,7 @@ class BodySizeLimitMiddleware:
             msg = await receive()
             if msg["type"] == "http.request":
                 received += len(msg.get("body", b""))
-                if received > self.max_bytes:
+                if received > max_bytes:
                     raise _PayloadTooLarge()
             return msg
 
@@ -116,7 +120,8 @@ def create_app() -> FastAPI:
                   duration_ms=round((time.perf_counter() - start) * 1000, 1))
         return response
 
-    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_bytes)
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_bytes,
+                       path_limits={f"{API_PREFIX}/ai/extract": settings.ai_extract_max_request_bytes})
     if settings.cors_origins:
         app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
                            allow_methods=["GET", "POST", "PATCH", "DELETE"],
@@ -165,10 +170,11 @@ def create_app() -> FastAPI:
     from app.accounts.router import router as accounts_router
     from app.ai.router import router as ai_router
     from app.auth.router import router as auth_router
+    from app.budgets.router import router as budgets_router
     from app.ledger.router import routers as ledger_routers
     from app.users.router import router as users_router
 
-    for r in (auth_router, users_router, accounts_router, *ledger_routers, ai_router):
+    for r in (auth_router, users_router, accounts_router, *ledger_routers, budgets_router, ai_router):
         app.include_router(r, prefix=API_PREFIX)
 
     @app.get(f"{API_PREFIX}/health", tags=["meta"])

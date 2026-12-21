@@ -3,6 +3,7 @@
   POST /ai/chat                     one user message -> reply + action cards (Idempotency-Key required)
   POST /ai/actions/{id}/confirm     the user's tap that actually deletes a proposed transaction
   POST /ai/actions/{id}/cancel      dismiss a proposed deletion
+  POST /ai/extract                  read a receipt / invoice (image or PDF) into a suggested expense; saves nothing
 
 Identity comes only from the bearer token; the request body cannot name a user.
 """
@@ -10,12 +11,13 @@ Identity comes only from the bearer token; the request body cannot name a user.
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header
 from pydantic import Field
 
 from app.accounts import service as accounts
+from app.ai import extract as extractor
 from app.ai import store
 from app.ai.llm import LLM, LLMUnavailable, NvidiaLLM
 from app.ai.orchestrator import build_history, context_block, history_note, run_turn
@@ -47,6 +49,19 @@ def get_llm() -> LLM:
 LLMDep = Annotated[LLM, Depends(get_llm)]
 
 
+@lru_cache
+def _default_doc_llm() -> extractor.DocumentLLM:
+    return extractor.NvidiaDocumentLLM(get_settings())
+
+
+def get_doc_llm() -> extractor.DocumentLLM:
+    """FastAPI dependency; tests override it with a fake."""
+    return _default_doc_llm()
+
+
+DocLLMDep = Annotated[extractor.DocumentLLM, Depends(get_doc_llm)]
+
+
 class ChatIn(StrictModel):
     message: str = Field(min_length=1, max_length=2000)
     conversation_id: str | None = Field(default=None, max_length=64)
@@ -68,6 +83,37 @@ class ActionOut(ResponseModel):
 
 class AIUnavailable(ServiceUnavailable):
     code = "ai_unavailable"
+
+
+class ExtractIn(StrictModel):
+    kind: Literal["image", "pdf"]
+    mime_type: Literal["image/jpeg", "image/png", "image/webp", "application/pdf"]
+    data_base64: str = Field(min_length=1, description="The file, base64-encoded (max 6 MB decoded)")
+    filename: str | None = Field(default=None, max_length=255, description="Shown back to nobody; optional")
+
+
+class ExtractItem(ResponseModel):
+    description: str
+    amount: str | None
+
+
+class ExtractCategory(ResponseModel):
+    id: str
+    name: str
+
+
+class ExtractOut(ResponseModel):
+    document_type: Literal["receipt", "invoice", "other"]
+    merchant: str | None
+    title: str | None
+    date: str | None
+    currency: str
+    total: str | None
+    items: list[ExtractItem]
+    suggested_category: ExtractCategory | None
+    payment_method_hint: str | None
+    confidence: Literal["high", "medium", "low"]
+    warnings: list[str]
 
 
 @router.post("/chat", response_model=ChatOut, summary="Send one message to the assistant")
@@ -115,3 +161,25 @@ def confirm_action(action_id: str, auth: Auth) -> ActionOut:
 @router.post("/actions/{action_id}/cancel", response_model=ActionOut, summary="Dismiss a proposed deletion")
 def cancel_action(action_id: str, auth: Auth) -> ActionOut:
     return ActionOut(**store.cancel_pending(auth.user_id, action_id))
+
+
+@router.post("/extract", response_model=ExtractOut,
+             summary="Read a receipt or invoice (image or PDF) into suggested expense fields; nothing is saved")
+def extract_document(body: ExtractIn, auth: Auth, llm: DocLLMDep) -> ExtractOut:
+    settings = get_settings()
+    user_id = auth.user_id
+    ratelimit.hit("ai_extract", user_id, limit=settings.ai_extract_per_user_per_minute, window_seconds=60)
+    data = extractor.decode_upload(body.kind, body.mime_type, body.data_base64, settings.ai_extract_max_file_bytes)
+    prefs = auth.user["preferences"]
+    cats = [extractor.CategoryOption(id=c["_id"], name=c["name"])
+            for c in categories.list_categories(user_id, "expense", include_archived=False)]
+    try:
+        result = extractor.extract(llm, kind=body.kind, mime_type=body.mime_type, data=data,
+                                   today=local_date(utcnow(), prefs["timezone"]), currency=prefs["currency"],
+                                   categories=cats)
+    except LLMUnavailable as e:
+        raise AIUnavailable(e.message, details={"reason": e.reason}) from e
+    # Never log the document or what was read from it; only its shape.
+    log_event("ai.extract_completed", user_id=user_id, kind=body.kind, size_bytes=len(data),
+              document_type=result["document_type"], confidence=result["confidence"])
+    return ExtractOut(**result)

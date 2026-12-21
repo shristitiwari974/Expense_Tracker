@@ -1,111 +1,123 @@
-import { useEffect, useState } from 'react';
-import { Navigate, NavLink, Outlet, Route, Routes } from 'react-router-dom';
+import { lazy, useEffect } from 'react';
+import { Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { useAuth } from './auth/AuthProvider';
-import Activity from './pages/Activity';
-import Ask from './pages/Ask';
-import { Register, SignIn } from './pages/AuthPages';
-import Home from './pages/Home';
-import { AccountsPage, CategoriesPage, PaymentMethodsPage, RecurringPage } from './pages/Manage';
-import Reports from './pages/Reports';
-import { PreferencesPage, PrivacyPage, ProfilePage, SecurityPage } from './pages/Settings';
-import TransactionDetail from './pages/TransactionDetail';
-import TransactionEdit from './pages/TransactionEdit';
-import TransactionNew from './pages/TransactionNew';
-import { Button, Loading } from './ui/components';
+import { Button } from './components/ui/button';
+import { Toaster } from './components/ui/sonner';
+import { TooltipProvider } from './components/ui/tooltip';
+import { EntrySheet } from './components/app/entry-sheet';
+import { Logo, Shell } from './components/app/shell';
+import { TransactionDrawer } from './components/app/transaction-drawer';
+import type { EntryKind } from './forms';
+import { useOverlay } from './hooks/use-app';
+import HomeView from './views/home';
+import { RegisterView, SignInView } from './views/auth';
+import { clearChat } from './views/assistant/store';
 
-const NAV = [
-  { to: '/', label: 'Home', icon: '⌂', end: true },
-  { to: '/activity', label: 'Activity', icon: '☰' },
-  { to: '/ask', label: 'Ask AI', icon: '✦' },
-  { to: '/reports', label: 'Reports', icon: '◔' },
-  { to: '/profile', label: 'Profile', icon: '◉' },
-];
-const SECONDARY = [
-  { to: '/manage/accounts', label: 'Accounts', icon: '▤' },
-  { to: '/manage/categories', label: 'Categories', icon: '◇' },
-  { to: '/manage/recurring', label: 'Recurring', icon: '↻' },
-];
+// Heavier sections load on first visit.
+const ActivityView = lazy(() => import('./views/activity'));
+const AssistantView = lazy(() => import('./views/assistant'));
+const ReportsView = lazy(() => import('./views/reports'));
+const BudgetsView = lazy(() => import('./views/budgets'));
+const SettingsView = lazy(() => import('./views/settings'));
 
-/** Applies the theme preference (or the device setting) to <html data-theme>. */
-function useTheme() {
-  const { prefs } = useAuth();
-  const pref = prefs?.theme ?? 'system';
-  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const on = (e: MediaQueryListEvent) => setSystemDark(e.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  const dark = pref === 'dark' || (pref === 'system' && systemDark);
-  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; }, [dark]);
+const KINDS: EntryKind[] = ['expense', 'income', 'transfer', 'refund'];
+
+/** Drawers driven by the URL (?txn=, ?new=, ?edit=), available from every section. */
+function Overlays() {
+  const { params, open, close } = useOverlay();
+  const txn = params.get('txn');
+  const newKind = params.get('new') as EntryKind | null;
+  const edit = params.get('edit');
+  const refundOf = params.get('refundOf');
+  return (
+    <>
+      <TransactionDrawer
+        id={txn} onClose={() => close('txn')} onEdit={(id) => open('edit', id)} onOpen={(t) => open('txn', t.id)}
+        onRefund={(id) => open('new', 'refund', { refundOf: id })}
+      />
+      <EntrySheet
+        open={!!(newKind && KINDS.includes(newKind)) || !!edit}
+        onOpenChange={(o) => !o && close('new', 'edit', 'refundOf')}
+        editId={edit}
+        prefill={{ kind: newKind ?? undefined, refundOf }}
+      />
+    </>
+  );
 }
 
-function Shell() {
+function Legacy() {
+  // Old deep links (/transactions/:id, /transactions/new, /profile, /manage/*) map to the new overlays and sections.
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  useEffect(() => {
+    const p = window.location.pathname;
+    const m = /^\/transactions\/([^/]+)(\/edit)?$/.exec(p);
+    if (p === '/transactions/new') navigate(`/?new=${params.get('kind') ?? 'expense'}${params.get('refundOf') ? `&refundOf=${params.get('refundOf')}` : ''}`, { replace: true });
+    else if (m) navigate(`/activity?${m[2] ? 'edit' : 'txn'}=${m[1]}`, { replace: true });
+    else if (p.startsWith('/manage')) navigate('/settings/money', { replace: true });
+    else if (p === '/profile') navigate('/settings', { replace: true });
+    else navigate('/', { replace: true });
+  }, [navigate, params]);
+  return null;
+}
+
+function Splash({ children }: { children?: React.ReactNode }) {
   return (
-    <div className="app">
-      <nav className="sidebar" aria-label="Main">
-        <div className="brand">Expense Tracker</div>
-        {NAV.map((n) => (
-          <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <span className="nav-icon" aria-hidden>{n.icon}</span>{n.label}
-          </NavLink>
-        ))}
-        <div className="spacer" />
-        {SECONDARY.map((n) => (
-          <NavLink key={n.to} to={n.to} className={({ isActive }) => `nav-link secondary ${isActive ? 'active' : ''}`}>
-            <span className="nav-icon" aria-hidden>{n.icon}</span>{n.label}
-          </NavLink>
-        ))}
-      </nav>
-      <main className="main"><Outlet /></main>
+    <div className="grid min-h-dvh place-items-center px-6 text-center">
+      <div className="flex flex-col items-center gap-5">
+        <Logo />
+        {children ?? <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Loading" />}
+      </div>
     </div>
   );
 }
 
 export default function App() {
   const { status, retry } = useAuth();
-  useTheme();
+  useEffect(() => {
+    if (status === 'signedOut') clearChat();
+  }, [status]);
 
-  if (status === 'loading') return <Loading label="Opening your ledger…" />;
-  if (status === 'unreachable') {
-    return (
-      <div className="auth-page center">
-        <h2>Can't reach the server</h2>
-        <p className="muted">It may be waking up after a quiet spell, which can take up to a minute. Your session is kept.</p>
-        <Button onClick={retry}>Try again</Button>
-      </div>
+  let body: React.ReactNode;
+  if (status === 'loading') body = <Splash />;
+  else if (status === 'unreachable') {
+    body = (
+      <Splash>
+        <div className="max-w-sm">
+          <p className="font-display text-3xl">Waking the server…</p>
+          <p className="mt-2 text-sm text-muted-foreground">It sleeps when nobody has used it for a while and can take up to a minute to start. Your session is safe.</p>
+          <Button className="mt-5" onClick={retry}>Try again</Button>
+        </div>
+      </Splash>
     );
-  }
-  if (status === 'signedOut') {
-    return (
+  } else if (status === 'signedOut') {
+    body = (
       <Routes>
-        <Route path="/register" element={<Register />} />
-        <Route path="*" element={<SignIn />} />
+        <Route path="/register" element={<RegisterView />} />
+        <Route path="*" element={<SignInView />} />
       </Routes>
+    );
+  } else {
+    body = (
+      <Shell overlays={<Overlays />}>
+        <Routes>
+          <Route path="/" element={<HomeView />} />
+          <Route path="/activity" element={<ActivityView />} />
+          <Route path="/ask" element={<AssistantView />} />
+          <Route path="/reports" element={<ReportsView />} />
+          <Route path="/budgets" element={<BudgetsView />} />
+          <Route path="/settings/:section?" element={<SettingsView />} />
+          <Route path="/register" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Legacy />} />
+        </Routes>
+      </Shell>
     );
   }
   return (
-    <Routes>
-      <Route element={<Shell />}>
-        <Route index element={<Home />} />
-        <Route path="activity" element={<Activity />} />
-        <Route path="ask" element={<Ask />} />
-        <Route path="reports" element={<Reports />} />
-        <Route path="profile" element={<ProfilePage />} />
-        <Route path="transactions/new" element={<TransactionNew />} />
-        <Route path="transactions/:id" element={<TransactionDetail />} />
-        <Route path="transactions/:id/edit" element={<TransactionEdit />} />
-        <Route path="manage/accounts" element={<AccountsPage />} />
-        <Route path="manage/categories" element={<CategoriesPage />} />
-        <Route path="manage/payment-methods" element={<PaymentMethodsPage />} />
-        <Route path="manage/recurring" element={<RecurringPage />} />
-        <Route path="settings/preferences" element={<PreferencesPage />} />
-        <Route path="settings/security" element={<SecurityPage />} />
-        <Route path="settings/privacy" element={<PrivacyPage />} />
-        <Route path="register" element={<Navigate to="/" replace />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+    <TooltipProvider delayDuration={300}>
+      {body}
+      <Toaster position="bottom-center" theme={document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'} offset={88} mobileOffset={96} />
+    </TooltipProvider>
   );
 }
