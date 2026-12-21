@@ -1,0 +1,2 @@
+# Lets a Render service without Root Directory = backend still build.
+-r backend/requirements.txt
