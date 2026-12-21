@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+# Secrets / local
+.env
+*.env.local
+backend/var/
+# Node / Expo
+node_modules/
+mobile/.expo/
+mobile/dist/
+mobile/coverage/
+mobile/ios/
+mobile/android/
+*.log

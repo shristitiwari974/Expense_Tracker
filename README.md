@@ -1,0 +1,85 @@
+# AI-First Personal Expense Tracker
+
+Mobile-first personal finance app with an **AI assistant** that can add, find, change and delete
+expenses and answer spending questions through approved backend tools. It contains Module 1 (users and
+accounts), Module 2 (financial ledger) and the Ask AI assistant (MVP).
+
+| Part | Tech (chosen by the project owner) | Folder |
+|---|---|---|
+| Backend API | Python 3.12, FastAPI, Pydantic v2, PyMongo | `backend/` |
+| Database | MongoDB Atlas (replica set; multi-document ACID transactions) | — |
+| Mobile (Android + iOS) | React Native + Expo (TypeScript) | `mobile/` |
+| AI model | NVIDIA NIM (OpenAI-compatible API), default `qwen/qwen4-35b-a3b` | `backend/app/ai/` |
+
+Both platforms use the same API, the same auth, and the same ledger. All money rules live in the backend.
+
+```
+Android / iOS app ──HTTPS──▶ FastAPI backend ──▶ MongoDB Atlas (ledger = source of truth)
+   Ask AI tab ──────────────▶  /ai/chat ─▶ orchestrator ─▶ 5 validated tools ─▶ same ledger services
+                                   └──────▶ NVIDIA NIM model (decides which tool; never touches the DB)
+```
+
+## Documentation
+- [Architecture & decisions](docs/architecture.md)
+- [Authentication, sessions, verification, recovery](docs/auth-and-sessions.md)
+- [Data model: collections, constraints, indexes](docs/data-model.md)
+- [Financial ledger: types, precision, transfers, refunds, recurring, duplicates, audit, accounting rules](docs/ledger.md)
+- [API reference](docs/api.md) (live OpenAPI at `/api/v1/docs` outside production)
+- [Security, authorization, privacy, export & deletion](docs/security-privacy.md)
+- [Mobile app: architecture, offline sync, screens, Android/iOS](docs/mobile.md)
+- [AI assistant: agent flow, tools, safety, model provider](docs/ai-assistant.md)
+- [Demo script](docs/demo-script.md)
+- [Deployment: backend on Render, Android APK with EAS](docs/deployment.md)
+- [Testing](docs/testing.md)
+- [Known limitations & open decisions](docs/limitations.md)
+
+## Local setup
+
+### 1. Database (MongoDB Atlas)
+Create a free cluster at cloud.mongodb.com, a database user, and allow your IP under *Network Access*.
+Atlas clusters are replica sets, which the ledger needs for transactions.
+
+### 2. Backend
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+copy .env.example .env      # then set MONGODB_URI and NVIDIA_API_KEY (never commit .env)
+.venv\Scripts\python -m app.cli migrate
+.venv\Scripts\python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+In development, emails (verification / reset links) are **not sent**: they are written as `.eml` files
+to `backend/var/outbox/` and clearly marked `[DEV OUTBOX - NOT SENT]`. Production refuses to start
+without a real SMTP provider (`EMAIL_BACKEND=smtp`).
+
+### Environment variables (`backend/.env`)
+| Variable | Required | Purpose |
+|---|---|---|
+| `MONGODB_URI` | yes | Atlas connection string. Dev uses database `expense_tracker`; tests use `expense_tracker_test`, which they wipe. |
+| `NVIDIA_API_KEY` | for Ask AI | Key from build.nvidia.com. Without it the chat answers `503 ai_unavailable`, and the rest of the app works. |
+| `AI_MODEL` | no | NIM model id (default `qwen/qwen4-35b-a3b`) |
+
+See `backend/.env.example` for the rest (token lifetimes, email backend, and so on).
+
+### 3. Mobile
+```powershell
+cd mobile
+npm install
+$env:EXPO_PUBLIC_API_BASE_URL="http://10.0.2.2:8000"   # Android emulator; iOS simulator: http://localhost:8000
+npx expo start
+```
+
+### Tests
+```powershell
+cd backend; .venv\Scripts\python -m pytest            # unit tests run anywhere; the rest need MONGODB_URI
+cd backend; $env:RUN_LIVE_AI="1"; .venv\Scripts\python -m pytest -m live_ai -s   # optional: demo script against the real model
+cd mobile;  npx jest                                   # runs every test under both iOS and Android presets
+```
+See [docs/testing.md](docs/testing.md).
+
+### Operator commands
+```powershell
+.venv\Scripts\python -m app.cli migrate              # apply schema migrations
+.venv\Scripts\python -m app.cli post-due-recurring   # post due recurring entries (scheduler hook; not scheduled yet)
+.venv\Scripts\python -m app.cli resume-deletions     # finish interrupted account deletions
+```

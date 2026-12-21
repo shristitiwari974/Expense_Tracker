@@ -1,0 +1,27 @@
+[project]
+name = "expense-tracker-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+  "unit: pure unit tests (no database)",
+  "integration: API + database tests",
+  "security: authorization / isolation / abuse tests",
+  "accounting: ledger accounting-rule invariants",
+  "performance: volume and concurrency tests",
+  "live_ai: calls the real NVIDIA model (opt-in: RUN_LIVE_AI=1)",
+]
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = ["S101", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "S311"]

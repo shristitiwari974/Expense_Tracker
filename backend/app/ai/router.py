@@ -1,0 +1,117 @@
+"""AI assistant HTTP API.
+
+  POST /ai/chat                     one user message -> reply + action cards (Idempotency-Key required)
+  POST /ai/actions/{id}/confirm     the user's tap that actually deletes a proposed transaction
+  POST /ai/actions/{id}/cancel      dismiss a proposed deletion
+
+Identity comes only from the bearer token; the request body cannot name a user.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Header
+from pydantic import Field
+
+from app.accounts import service as accounts
+from app.ai import store
+from app.ai.llm import LLM, LLMUnavailable, NvidiaLLM
+from app.ai.orchestrator import build_history, context_block, history_note, run_turn
+from app.ai.tools import ToolContext
+from app.config import get_settings
+from app.core import ratelimit
+from app.core.api import Auth, ResponseModel, StrictModel
+from app.core.errors import ServiceUnavailable
+from app.core.logging import log_event
+from app.core.util import local_date, utcnow
+from app.ledger import categories
+
+router = APIRouter(prefix="/ai", tags=["ai"])
+
+ChatKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_\-:.]+$",
+                                description="Client-generated unique key per message; a retry reuses it")]
+
+
+@lru_cache
+def _default_llm() -> LLM:
+    return NvidiaLLM(get_settings())
+
+
+def get_llm() -> LLM:
+    """FastAPI dependency; tests override it with a scripted fake."""
+    return _default_llm()
+
+
+LLMDep = Annotated[LLM, Depends(get_llm)]
+
+
+class ChatIn(StrictModel):
+    message: str = Field(min_length=1, max_length=2000)
+    conversation_id: str | None = Field(default=None, max_length=64)
+
+
+class ChatOut(ResponseModel):
+    conversation_id: str
+    reply: str
+    actions: list[dict[str, Any]]
+    degraded: bool = False
+    idempotent_replay: bool = False
+
+
+class ActionOut(ResponseModel):
+    status: str
+    transaction_id: str | None = None
+    already_done: bool = False
+
+
+class AIUnavailable(ServiceUnavailable):
+    code = "ai_unavailable"
+
+
+@router.post("/chat", response_model=ChatOut, summary="Send one message to the assistant")
+def chat(body: ChatIn, key: ChatKey, auth: Auth, llm: LLMDep) -> ChatOut:
+    settings = get_settings()
+    user_id = auth.user_id
+    req_hash = store.request_hash(body.conversation_id, body.message)
+    replay = store.find_turn(user_id, key, req_hash)
+    if replay is not None:
+        return ChatOut(**{**replay, "idempotent_replay": True})
+    ratelimit.hit("ai_chat", user_id, limit=settings.ai_messages_per_user_per_minute, window_seconds=60)
+
+    conv = store.get_or_create_conversation(user_id, body.conversation_id)
+    prefs = auth.user["preferences"]
+    tz, currency = prefs["timezone"], prefs["currency"]
+    ctx = ToolContext(auth=auth, conversation_id=conv["_id"], turn_key=key, today=local_date(utcnow(), tz),
+                      tz=tz, currency=currency)
+    cat_names = [c["name"] for c in categories.list_categories(user_id, "expense", include_archived=False)]
+    acc_names = [a["name"] for a in accounts.list_accounts(user_id, include_inactive=False)]
+    history = build_history(conv.get("messages", []), settings.ai_history_messages)
+    try:
+        result = run_turn(llm=llm, ctx=ctx, history=history, user_text=body.message,
+                          context=context_block(ctx, cat_names, acc_names), max_rounds=settings.ai_max_tool_rounds)
+    except LLMUnavailable as e:
+        raise AIUnavailable(e.message, details={"reason": e.reason}) from e
+
+    store.append_messages(user_id, conv["_id"], [
+        {"role": "user", "text": body.message},
+        {"role": "assistant", "text": result.reply, "note": history_note(result.actions)},
+    ])
+    log_event("ai.turn_completed", user_id=user_id, tools=result.tool_calls, stop=result.stop,
+              degraded=result.degraded, actions=[a["type"] for a in result.actions])
+    response = {"conversation_id": conv["_id"], "reply": result.reply, "actions": result.actions,
+                "degraded": result.degraded}
+    stored = store.save_turn(user_id, key, req_hash, conv["_id"], response)
+    return ChatOut(**stored)
+
+
+@router.post("/actions/{action_id}/confirm", response_model=ActionOut,
+             summary="Confirm a deletion the assistant proposed (this is what actually deletes)")
+def confirm_action(action_id: str, auth: Auth) -> ActionOut:
+    return ActionOut(**store.confirm_pending(auth, action_id))
+
+
+@router.post("/actions/{action_id}/cancel", response_model=ActionOut, summary="Dismiss a proposed deletion")
+def cancel_action(action_id: str, auth: Auth) -> ActionOut:
+    return ActionOut(**store.cancel_pending(auth.user_id, action_id))
