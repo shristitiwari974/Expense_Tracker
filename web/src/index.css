@@ -132,6 +132,12 @@
   }
   html {
     -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+    scrollbar-gutter: stable;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
@@ -153,7 +159,14 @@
   .font-display {
     font-family: var(--font-display);
     font-weight: 400;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
+    font-feature-settings: "kern", "liga", "dlig";
+  }
+  h1, h2, .text-balance {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
   }
   .eyebrow {
     @apply text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground;
@@ -170,6 +183,42 @@
   .pb-safe {
     padding-bottom: max(env(safe-area-inset-bottom), 0px);
   }
+}
+
+@layer utilities {
+  .skeleton-shimmer {
+    background: linear-gradient(100deg, var(--secondary) 30%, color-mix(in oklab, var(--secondary) 55%, var(--card)) 50%, var(--secondary) 70%);
+    background-size: 220% 100%;
+    animation: shimmer 1.6s ease-in-out infinite;
+  }
+  /* Underline that draws in from the left on hover. */
+  .link-sweep {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-size: 0% 1px;
+    background-position: 0 100%;
+    background-repeat: no-repeat;
+    transition: background-size 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .link-sweep:hover, .link-sweep:focus-visible {
+    background-size: 100% 1px;
+  }
+  .lift {
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s;
+  }
+  .lift:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-soft);
+  }
+}
+
+@keyframes shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+
+@keyframes draw-in {
+  from { stroke-dashoffset: var(--len, 100); }
+  to { stroke-dashoffset: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -104,7 +104,7 @@ function Composer({ onSend, onFile, busy, autoFocus }: { onSend: (text: string, 
           {voice.error}<button type="button" className="ml-auto" aria-label="Dismiss" onClick={voice.dismissError}><X className="size-3.5" /></button>
         </div>
       )}
-      <div className="rounded-[22px] border bg-card p-2 shadow-soft transition-shadow focus-within:border-foreground/25">
+      <div className="rounded-[22px] border bg-card p-2 shadow-soft transition-[box-shadow,border-color] duration-300 focus-within:border-foreground/25 focus-within:shadow-[0_0_0_4px_color-mix(in_oklab,var(--lime)_35%,transparent),var(--shadow-soft)]">
         <AnimatePresence mode="wait" initial={false}>
           {recording ? (
             <motion.div key="rec" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="px-2 pt-2">
@@ -345,10 +345,11 @@ export default function AssistantView() {
             <ul className="mt-10 divide-y border-y" aria-label="Suggested questions">
               {STARTERS.map((s, i) => (
                 <motion.li key={s} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.25 + i * 0.05 }}>
-                  <button type="button" onClick={() => send(s)} className="group flex w-full items-center gap-4 py-3.5 text-left text-[16px] transition-colors hover:text-foreground md:text-[17px]">
-                    <span className="num w-6 text-xs text-muted-foreground">0{i + 1}</span>
-                    <span className="flex-1">{s}</span>
-                    <ArrowUp className="size-4 rotate-45 text-muted-foreground opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100" />
+                  <button type="button" onClick={() => send(s)} className="group relative flex w-full items-center gap-4 overflow-hidden py-4 text-left text-[16px] md:text-[18px]">
+                    <span aria-hidden className="absolute inset-0 origin-left scale-x-0 bg-lime/35 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100" />
+                    <span className="num relative w-6 pl-1 text-xs text-muted-foreground transition-colors group-hover:text-foreground">0{i + 1}</span>
+                    <span className="relative flex-1 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-2">{s}</span>
+                    <ArrowUp className="relative mr-2 size-4 rotate-45 opacity-0 transition-all duration-300 group-hover:rotate-90 group-hover:opacity-100" />
                   </button>
                 </motion.li>
               ))}

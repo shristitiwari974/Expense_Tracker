@@ -1,5 +1,6 @@
-import type { ComponentType, ReactNode } from 'react';
-import { motion } from 'motion/react';
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { animate, motion } from 'motion/react';
+import { useReducedMotion } from '@/hooks/use-app';
 import {
   AlertTriangle, ArrowDownLeft, ArrowLeftRight, Banknote, Bus, Car, Coffee, CreditCard, Film, Fuel, Gift, GraduationCap,
   HeartPulse, Home, Landmark, Lightbulb, Plane, Receipt, RotateCcw, ShoppingBag, ShoppingCart, Smartphone, Sparkles,
@@ -32,9 +33,9 @@ export function PageHeading({ eyebrow, title, sub, children }: { eyebrow?: React
   return (
     <header className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
-        {eyebrow && <Eyebrow className="mb-3">{eyebrow}</Eyebrow>}
-        <h1 className="font-display text-[44px] leading-[0.95] md:text-[64px]">{title}</h1>
-        {sub && <p className="mt-3 max-w-xl text-[15px] text-muted-foreground">{sub}</p>}
+        {eyebrow && <motion.p className="eyebrow mb-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }}>{eyebrow}</motion.p>}
+        <h1 className="font-display text-[46px] leading-[0.92] md:text-[72px]"><MaskLine>{title}</MaskLine></h1>
+        {sub && <motion.p className="mt-4 max-w-xl text-[15px] text-muted-foreground" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25, duration: 0.6 }}>{sub}</motion.p>}
       </div>
       {children && <div className="flex shrink-0 flex-wrap items-center gap-2">{children}</div>}
     </header>
@@ -173,12 +174,54 @@ export const fadeUp = {
   transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] as const },
 };
 
-export function Reveal({ children, delay = 0, className }: { children: ReactNode; delay?: number; className?: string }) {
+/** Fades and rises into place the first time it scrolls into view. */
+export function Reveal({ children, delay = 0, className, as = 'div', ...rest }: {
+  children: ReactNode; delay?: number; className?: string; as?: 'div' | 'section' | 'li'; 'aria-labelledby'?: string; 'aria-label'?: string;
+}) {
+  const M = as === 'section' ? motion.section : as === 'li' ? motion.li : motion.div;
   return (
-    <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay }} className={className}>
+    <M
+      initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '0px 0px -8% 0px' }}
+      transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay }} className={className} {...rest}
+    >
       {children}
-    </motion.div>
+    </M>
   );
+}
+
+/** One line of a headline that slides up from behind a mask. */
+export function MaskLine({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
+  return (
+    <span className="block overflow-hidden pb-[0.08em]">
+      <motion.span className="block" initial={{ y: '105%' }} animate={{ y: 0 }} transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1], delay }}>
+        {children}
+      </motion.span>
+    </span>
+  );
+}
+
+/**
+ * Counts up to `value` (integer minor units) and eases between values when it changes. The accessible
+ * label is always the exact final amount; only the visual digits animate.
+ */
+export function AnimatedMoney({ value, format, className }: { value: number; format: (minor: number) => string; className?: string }) {
+  const reduced = useReducedMotion();
+  const [shown, setShown] = useState(reduced ? value : 0);
+  const from = useRef(reduced ? value : 0);
+  useEffect(() => {
+    if (reduced) {
+      setShown(value);
+      from.current = value;
+      return;
+    }
+    const controls = animate(from.current, value, {
+      duration: 1.1, ease: [0.22, 1, 0.36, 1],
+      onUpdate: (v) => setShown(Math.round(v)),
+    });
+    from.current = value;
+    return () => controls.stop();
+  }, [value, reduced]);
+  return <span className={cn('num', className)} aria-label={format(value)}><span aria-hidden>{format(shown)}</span></span>;
 }
 
 /** Thin progress meter; `tone` follows budget status. */

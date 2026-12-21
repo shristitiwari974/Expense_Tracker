@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { BarList, Donut, MonthlyChart, TrendChart } from '@/components/charts';
 import { Segments } from '@/components/app/overlay';
 import { PeriodPicker } from '@/components/app/period-picker';
-import { EmptyState, ErrorState, Eyebrow, PageHeading, Reveal, SectionTitle } from '@/components/app/primitives';
+import { AnimatedMoney, EmptyState, ErrorState, Eyebrow, PageHeading, Reveal, SectionTitle } from '@/components/app/primitives';
 import { useMoney, useToday } from '@/hooks/use-app';
 import { useRange, useSummary } from '@/hooks/use-ledger';
 import {
@@ -99,7 +99,9 @@ export default function ReportsView() {
             <Reveal key={f.label} delay={i * 0.04}>
               <Eyebrow>{f.label}</Eyebrow>
               {f.now === undefined ? <Skeleton className="mt-2 h-9 w-32" /> : (
-                <p className={cn('num mt-2 text-[30px] font-medium tracking-tight md:text-[34px]', f.label === 'Net cash flow' && f.now < 0 && 'text-danger')}>{money(f.now)}</p>
+                <p className={cn('mt-2.5 text-[28px] font-medium tracking-[-0.025em] md:text-[34px]', f.label === 'Net cash flow' && f.now < 0 && 'text-danger')}>
+                  <AnimatedMoney value={f.now} format={(m) => money(m)} />
+                </p>
               )}
               {compare && f.before !== undefined && f.now !== undefined && (
                 <p className="mt-1 flex items-center gap-2"><Delta now={f.now} before={f.before} invert={f.invert} /><span className="num text-xs text-muted-foreground">vs {money(f.before)}</span></p>
@@ -110,43 +112,43 @@ export default function ReportsView() {
       )}
 
       {narrative && (
-        <section aria-label="Summary" className="grid gap-6 md:grid-cols-[auto_1fr_auto] md:items-start">
+        <Reveal as="section" aria-label="Summary" className="grid gap-6 md:grid-cols-[auto_1fr_auto] md:items-start">
           <span className="grid size-10 place-items-center rounded-full bg-lime text-[#17191c]"><Sparkles className="size-4" /></span>
-          <p className="font-display text-[28px] leading-[1.15] md:text-[34px]">{narrative}</p>
+          <p className="max-w-[34ch] font-display text-[28px] leading-[1.12] md:text-[38px]">{narrative}</p>
           <Button variant="outline" className="no-print rounded-full" onClick={() => navigate('/ask', { state: { prompt: askPrompt } })}>
             Ask AI about this <ArrowRight />
           </Button>
-        </section>
+        </Reveal>
       )}
 
       {range.data?.truncated && <p className="text-xs text-muted-foreground">Charts use the first 2,000 entries in this period; totals above are complete.</p>}
 
-      <section className="min-w-0">
+      <Reveal as="section" className="min-w-0">
         <SectionTitle title={isYear ? 'Income vs spending by month' : 'Daily spending'}
           action={!isYear && <Segments size="sm" label="Chart type" value={mode} onChange={setMode} options={[{ value: 'daily', label: 'Daily' }, { value: 'cumulative', label: 'Running total' }]} />} />
         <div className="mt-5">
           {range.isLoading ? <Skeleton className="h-[300px] w-full rounded-lg" /> : range.error ? <ErrorState error={range.error} onRetry={() => range.refetch()} />
-            : isYear ? <MonthlyChart data={months} height={300} /> : <TrendChart data={series} mode={mode} height={300} />}
+            : isYear ? <MonthlyChart data={months} height={300} /> : <TrendChart data={series} mode={mode} height={300} showIncome={false} />}
         </div>
         <div className="mt-3 flex gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5"><span className="size-2 rounded-[2px] bg-chart-1" /> Spending</span>
-          {(isYear || mode === 'daily') && <span className="flex items-center gap-1.5"><span className="size-2 rounded-[2px] bg-chart-2" /> Income</span>}
+          {isYear && <span className="flex items-center gap-1.5"><span className="size-2 rounded-[2px] bg-chart-2" /> Income</span>}
         </div>
-      </section>
+      </Reveal>
 
       {!range.isLoading && !items.length ? (
         <EmptyState title="Nothing in this period" body="Pick another period, or add entries to see the breakdowns." />
       ) : (
         <>
-          <section className="grid gap-10 lg:grid-cols-[1fr_1.2fr] lg:gap-14">
-            <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start lg:flex-col lg:items-center 2xl:flex-row 2xl:items-start">
-              <Donut slices={topWithOther(cats, 5)} total={cats.reduce((a, c) => a + c.minor, 0)} size={210} onSelect={openCat} />
-              <div className="w-full min-w-0 flex-1">
-                <SectionTitle title="Categories" />
-                <div className="mt-3"><BarList slices={cats} colored onSelect={openCat} max={10} /></div>
-              </div>
+          <Reveal as="section" className="border-t pt-10">
+            <SectionTitle title="Categories" />
+            <div className="mt-6 grid items-center gap-10 md:grid-cols-[auto_1fr] md:gap-14">
+              <div className="mx-auto"><Donut slices={topWithOther(cats, 5)} total={cats.reduce((a, c) => a + c.minor, 0)} size={232} onSelect={openCat} /></div>
+              <div className="min-w-0"><BarList slices={cats} colored onSelect={openCat} max={10} /></div>
             </div>
-            <div className="grid gap-10 sm:grid-cols-2">
+          </Reveal>
+          <Reveal as="section" className="border-t pt-10">
+            <div className="grid gap-12 sm:grid-cols-2 lg:gap-16">
               <div className="min-w-0">
                 <SectionTitle title="Top merchants" />
                 <div className="mt-3">{merchants.length ? <BarList slices={merchants} max={6} /> : <p className="text-sm text-muted-foreground">No merchants recorded.</p>}</div>
@@ -156,11 +158,11 @@ export default function ReportsView() {
                 <div className="mt-3">{methods.length ? <BarList slices={methods} max={6} /> : <p className="text-sm text-muted-foreground">No payment methods recorded.</p>}</div>
               </div>
             </div>
-          </section>
+          </Reveal>
         </>
       )}
 
-      <section className="no-print flex flex-col items-start justify-between gap-4 rounded-2xl border bg-card p-6 sm:flex-row sm:items-center">
+      <section className="lift no-print flex flex-col items-start justify-between gap-4 rounded-2xl border bg-card p-6 sm:flex-row sm:items-center">
         <div className="flex items-center gap-4">
           <span className="grid size-10 place-items-center rounded-full bg-secondary"><Target className="size-4" /></span>
           <div>

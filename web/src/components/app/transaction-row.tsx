@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Clock } from 'lucide-react';
+import { ChevronRight, Clock } from 'lucide-react';
 import type { Transaction } from '@/api/types';
 import { formatDate } from '@/format';
 import { formatMinor } from '@/money';
@@ -27,7 +27,7 @@ export const TransactionRow = memo(function TransactionRow({ t, onOpen, showDate
   const label = `${t.display_title}, ${t.type}, ${amount}, ${formatDate(t.occurred_on_local, dateFormat)}`;
   const body = (
     <>
-      <Glyph category={t.category} type={t.type} size={compact ? 'sm' : 'md'} />
+      <Glyph category={t.category} type={t.type} size={compact ? 'sm' : 'md'} className={onOpen ? 'transition-transform duration-300 group-hover:scale-105' : undefined} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <p className="truncate text-[15px] font-medium leading-tight">{t.display_title}</p>
@@ -42,7 +42,8 @@ export const TransactionRow = memo(function TransactionRow({ t, onOpen, showDate
           {showDate ? ` · ${formatDate(t.occurred_on_local, dateFormat)}` : ''}
         </p>
       </div>
-      <Amount value={amount} tone={txnTone(t.type)} className={cn('text-[15px] font-medium', t.status === 'pending' && 'opacity-60')} />
+      <Amount value={amount} tone={txnTone(t.type)} className={cn('text-[15px] font-medium transition-transform duration-300', onOpen && 'group-hover:-translate-x-1', t.status === 'pending' && 'opacity-60')} />
+      {onOpen && <ChevronRight aria-hidden className="-ml-2 size-4 shrink-0 -translate-x-1 text-muted-foreground opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100" />}
     </>
   );
   const cls = cn('group flex w-full items-center gap-3.5 py-3 text-left', className);

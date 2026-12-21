@@ -1,6 +1,6 @@
 import { lazy, useEffect } from 'react';
 import { Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useAuth } from './auth/AuthProvider';
 import { Button } from './components/ui/button';
 import { Toaster } from './components/ui/sonner';
@@ -65,10 +65,15 @@ function Legacy() {
 function Splash({ children }: { children?: React.ReactNode }) {
   return (
     <div className="grid min-h-dvh place-items-center px-6 text-center">
-      <div className="flex flex-col items-center gap-5">
+      <motion.div className="flex flex-col items-center gap-6" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}>
         <Logo />
-        {children ?? <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Loading" />}
-      </div>
+        {children ?? (
+          <div role="progressbar" aria-label="Opening your ledger" className="h-px w-40 overflow-hidden bg-border">
+            <motion.div className="h-full w-1/3 bg-foreground" animate={{ x: ['-100%', '300%'] }} transition={{ duration: 1.3, repeat: Infinity, ease: [0.65, 0, 0.35, 1] }} />
+          </div>
+        )}
+      </motion.div>
     </div>
   );
 }

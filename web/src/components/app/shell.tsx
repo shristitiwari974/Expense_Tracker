@@ -5,6 +5,7 @@ import {
   Activity, BarChart3, Bell, ChevronsUpDown, Home, LogOut, Moon, Plus, Search, Settings, Sparkles, Sun, Target, UserRound,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -121,15 +122,19 @@ function Sidebar() {
           <NavLink
             key={n.to} to={n.to} end={n.end}
             className={({ isActive }) => cn(
-              'group relative flex h-9 items-center gap-3 rounded-lg px-2.5 text-[13.5px] transition-colors focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none',
-              isActive ? 'bg-background font-medium text-foreground shadow-soft' : 'text-muted-foreground hover:text-foreground',
+              'group relative flex h-9 items-center gap-3 rounded-lg px-2.5 text-[13.5px] transition-colors duration-200 focus-visible:outline-none',
+              isActive ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
           >
             {({ isActive }) => (
               <>
-                <n.icon className="size-[17px]" strokeWidth={isActive ? 2 : 1.6} />
-                {n.label}
-                {n.ai && <span className="ml-auto rounded-full bg-lime px-1.5 py-px text-[10px] font-semibold text-[#17191c]">AI</span>}
+                {isActive && (
+                  <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-lg bg-background shadow-soft"
+                    transition={{ type: 'spring', stiffness: 420, damping: 34 }} />
+                )}
+                <n.icon className="relative size-[17px] transition-transform duration-300 group-hover:scale-110" strokeWidth={isActive ? 2 : 1.6} />
+                <span className="relative transition-transform duration-300 group-hover:translate-x-0.5">{n.label}</span>
+                {n.ai && <span className="relative ml-auto rounded-full bg-lime px-1.5 py-px text-[10px] font-semibold text-[#17191c]">AI</span>}
               </>
             )}
           </NavLink>
@@ -150,11 +155,12 @@ function AskCard() {
   return (
     <button
       type="button" onClick={() => navigate('/ask')}
-      className="group w-full overflow-hidden rounded-xl border bg-card p-3.5 text-left transition-shadow hover:shadow-soft"
+      className="lift group relative w-full overflow-hidden rounded-xl border bg-card p-3.5 text-left"
     >
       <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground"><Sparkles className="size-3.5" /> Assistant</span>
       <span className="mt-1.5 block font-display text-[22px] leading-[1.05]">“How much can I spend this week?”</span>
-      <span className="mt-2 inline-block text-[12px] text-muted-foreground transition-transform group-hover:translate-x-0.5">Ask it →</span>
+      <span className="mt-2 inline-flex items-center gap-1 text-[12px] text-muted-foreground transition-colors group-hover:text-foreground">Ask it <span className="transition-transform duration-300 group-hover:translate-x-1">→</span></span>
+      <span aria-hidden className="pointer-events-none absolute -right-8 -bottom-8 size-24 rounded-full bg-lime/0 blur-2xl transition-colors duration-500 group-hover:bg-lime/50" />
     </button>
   );
 }
@@ -204,14 +210,27 @@ function Notifications() {
   );
 }
 
+function useScrolled(px = 8) {
+  const [s, set] = useState(false);
+  useEffect(() => {
+    const on = () => set(window.scrollY > px);
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, [px]);
+  return s;
+}
+
 function TopBar({ onSearch }: { onSearch: () => void }) {
+  const scrolled = useScrolled();
   const today = useToday();
   const { dark, toggle } = useTheme();
   const { open } = useOverlay();
   const { pathname } = useLocation();
   const section = pathname === '/' ? 'Overview' : pathname.split('/')[1].replace(/^\w/, (c) => c.toUpperCase());
   return (
-    <header className="no-print sticky top-0 z-30 border-b border-transparent bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
+    <header className={cn('no-print sticky top-0 z-30 border-b transition-[background-color,border-color,box-shadow] duration-300',
+      scrolled ? 'border-border bg-background/75 shadow-[0_1px_0_rgb(0_0_0/0.02)] backdrop-blur-xl' : 'border-transparent bg-background')}>
       <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-2 px-4 md:h-16 md:px-8">
         <span className="md:hidden"><Logo /></span>
         <div className="hidden min-w-0 items-baseline gap-3 md:flex">
@@ -221,7 +240,7 @@ function TopBar({ onSearch }: { onSearch: () => void }) {
         <div className="ml-auto flex items-center gap-1">
           <button
             type="button" onClick={onSearch} aria-label="Search transactions"
-            className="hidden h-9 w-60 items-center gap-2 rounded-full border bg-card px-3.5 text-[13px] text-muted-foreground transition-colors hover:border-foreground/20 lg:flex"
+            className="group hidden h-9 w-60 items-center gap-2 rounded-full border bg-card px-3.5 text-[13px] text-muted-foreground transition-all duration-300 hover:w-72 hover:border-foreground/20 hover:text-foreground lg:flex"
           >
             <Search className="size-4" /> Search transactions
             <kbd className="ml-auto rounded border bg-secondary px-1.5 font-sans text-[10px]">/</kbd>
@@ -296,6 +315,17 @@ function MobileAdd() {
   );
 }
 
+function PageSkeleton() {
+  return (
+    <div className="space-y-8 pt-2" aria-busy="true" aria-label="Loading">
+      <Skeleton className="h-3 w-24" />
+      <Skeleton className="h-16 w-3/5 max-w-xl" />
+      <div className="grid gap-4 md:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28" />)}</div>
+      <Skeleton className="h-64" />
+    </div>
+  );
+}
+
 export function Shell({ children, overlays }: { children: ReactNode; overlays: ReactNode }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -325,7 +355,7 @@ export function Shell({ children, overlays }: { children: ReactNode; overlays: R
             transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
             className={cn('mx-auto w-full max-w-[1240px] flex-1 px-4 md:px-8', isAsk ? 'flex flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0' : 'pt-4 pb-32 md:pt-6 md:pb-16')}
           >
-            <Suspense fallback={<div className="py-24 text-center text-sm text-muted-foreground">Loading…</div>}>{children}</Suspense>
+            <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
           </motion.main>
         </AnimatePresence>
       </div>

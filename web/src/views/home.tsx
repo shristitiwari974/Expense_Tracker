@@ -1,14 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { ArrowRight, ArrowUpRight, Sparkles, Target } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Sparkles, Target } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { BarList, Donut, TrendChart } from '@/components/charts';
 import { Segments } from '@/components/app/overlay';
 import { PeriodPicker } from '@/components/app/period-picker';
-import { EmptyState, ErrorState, Eyebrow, Meter, Reveal, RowsSkeleton, SectionTitle, StatusDot } from '@/components/app/primitives';
+import { AnimatedMoney, EmptyState, ErrorState, Eyebrow, MaskLine, Meter, Reveal, RowsSkeleton, SectionTitle, StatusDot } from '@/components/app/primitives';
 import { TransactionRow } from '@/components/app/transaction-row';
 import { useMoney, useOverlay, useToday } from '@/hooks/use-app';
 import { useBudgets, useRange, useSummary } from '@/hooks/use-ledger';
@@ -21,11 +21,11 @@ export function activityLink(p: Period, extra: Record<string, string> = {}) {
   return `/activity?${q}`;
 }
 
-function Figure({ label, value, sub, tone, delay = 0 }: { label: string; value: string; sub?: string; tone?: 'positive' | 'negative'; delay?: number }) {
+function Figure({ label, value, sub, tone, delay = 0 }: { label: string; value: ReactNode; sub?: string; tone?: 'positive' | 'negative'; delay?: number }) {
   return (
-    <Reveal delay={delay} className="min-w-0 py-4 md:py-0 md:pl-6 first:md:pl-0">
+    <Reveal delay={delay} className="min-w-0 py-4 md:py-0 md:pl-7 first:md:pl-0">
       <Eyebrow>{label}</Eyebrow>
-      <p className={cn('num mt-2 text-[26px] font-medium tracking-tight md:text-[28px]', tone === 'positive' && 'text-positive', tone === 'negative' && 'text-danger')}>{value}</p>
+      <p className={cn('num mt-2.5 text-[26px] font-medium tracking-[-0.02em] md:text-[30px]', tone === 'positive' && 'text-positive', tone === 'negative' && 'text-danger')}>{value}</p>
       {sub && <p className="mt-1 text-[12.5px] text-muted-foreground">{sub}</p>}
     </Reveal>
   );
@@ -42,6 +42,8 @@ export default function HomeView() {
   const prev = previous(period);
 
   const summary = useSummary(period.from, period.to);
+  const prevSummary = useSummary(prev.from, prev.to);
+  const ps = prevSummary.data;
   const range = useRange(period.from, period.to);
   const prevRange = useRange(prev.from, prev.to);
   const budgetMonth = monthKey(period.kind === 'month' ? period.from : today);
@@ -65,39 +67,49 @@ export default function HomeView() {
       <section className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div>
           <Reveal><Eyebrow>{greeting()}{first ? `, ${first}` : ''}</Eyebrow></Reveal>
-          <Reveal delay={0.05}>
-            <h1 className="mt-3 font-display text-[44px] leading-[0.95] md:text-[68px]">
-              Here's what's happening<br className="hidden sm:block" /> <em className="text-muted-foreground">with your money.</em>
-            </h1>
-          </Reveal>
+          <h1 className="mt-4 font-display text-[46px] leading-[0.92] md:text-[76px]">
+            <MaskLine delay={0.05}>Here's what's happening</MaskLine>
+            <MaskLine delay={0.14}><em className="text-muted-foreground">with your money.</em></MaskLine>
+          </h1>
         </div>
         <Reveal delay={0.1}><PeriodPicker value={period} onChange={setPeriod} today={today} /></Reveal>
       </section>
 
       {/* Summary: one hero number, three supporting figures */}
-      <section aria-label="Summary" className="grid gap-8 border-t pt-8 lg:grid-cols-[1.1fr_1.6fr] lg:gap-12">
-        {summary.error ? <ErrorState error={summary.error} onRetry={() => summary.refetch()} className="lg:col-span-2" /> : (
+      <section aria-label="Summary" className="grid gap-8 border-t pt-8 2xl:grid-cols-[1.1fr_1.6fr] 2xl:items-end 2xl:gap-12">
+        {summary.error ? <ErrorState error={summary.error} onRetry={() => summary.refetch()} className="2xl:col-span-2" /> : (
           <>
             <Reveal>
               <Eyebrow>Total expenses</Eyebrow>
               {s ? (
-                <p className="num mt-3 font-display text-[64px] leading-[0.9] tracking-tight md:text-[88px]" aria-live="polite">{money(s.net_spending_minor)}</p>
+                <p className="mt-3 font-display text-[64px] leading-[0.9] tracking-[-0.035em] md:text-[96px]" aria-live="polite">
+                  <AnimatedMoney value={s.net_spending_minor} format={(m) => money(m)} />
+                </p>
               ) : <Skeleton className="mt-3 h-20 w-64" />}
-              <p className="mt-3 text-sm text-muted-foreground">
-                {s ? `${s.transaction_count} entries${s.refund_total_minor ? ` · after ${money(s.refund_total_minor)} in refunds` : ''}` : '\u00a0'}
-              </p>
+              <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                {s && ps && ps.net_spending_minor > 0 && (() => {
+                  const pct = ((s.net_spending_minor - ps.net_spending_minor) / ps.net_spending_minor) * 100;
+                  const up = pct > 0;
+                  return (
+                    <span className={cn('num inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium', up ? 'bg-danger-soft text-danger' : 'bg-lime/40 text-lime-ink')}>
+                      {up ? <ArrowUpRight className="size-3" /> : <ArrowDownRight className="size-3" />}{Math.abs(pct).toFixed(Math.abs(pct) < 10 ? 1 : 0)}%
+                    </span>
+                  );
+                })()}
+                <span>{s ? `${s.transaction_count} entries${ps ? ` · vs ${money(ps.net_spending_minor)} ${previousLabel(period) === 'last week' ? 'last week' : `in ${previousLabel(period)}`}` : ''}` : '\u00a0'}</span>
+              </div>
             </Reveal>
-            <div className="grid grid-cols-2 divide-y md:grid-cols-3 md:divide-x md:divide-y-0 [&>*:nth-child(odd)]:pr-4 md:[&>*]:pr-0">
-              <Figure label="Total income" value={s ? money(s.income_total_minor) : '—'} delay={0.05} />
-              <Figure label="Net cash flow" value={s ? money(s.net_cash_flow_minor, { sign: s.net_cash_flow_minor > 0 }) : '—'}
+            <div className="grid grid-cols-2 divide-y border-t pt-2 md:grid-cols-3 md:divide-x md:divide-y-0 md:pt-6 2xl:border-t-0 2xl:pt-0 [&>*:nth-child(odd)]:pr-4 md:[&>*]:pr-0">
+              <Figure label="Total income" value={s ? <AnimatedMoney value={s.income_total_minor} format={(m) => money(m)} /> : '—'} delay={0.05} />
+              <Figure label="Net cash flow" value={s ? <AnimatedMoney value={s.net_cash_flow_minor} format={(m) => money(m, { sign: s.net_cash_flow_minor > 0 })} /> : '—'}
                 tone={s && s.net_cash_flow_minor < 0 ? 'negative' : s && s.net_cash_flow_minor > 0 ? 'positive' : undefined}
                 sub="Income minus spending" delay={0.1} />
-              <div className="col-span-2 md:col-span-1">
+              <div className="col-span-2 md:col-span-1 md:pl-7">
                 {overall ? (
-                  <Figure label="Remaining budget" value={money(overall.remaining_minor)} tone={overall.remaining_minor < 0 ? 'negative' : undefined}
+                  <Figure label="Remaining budget" value={<AnimatedMoney value={overall.remaining_minor} format={(m) => money(m)} />} tone={overall.remaining_minor < 0 ? 'negative' : undefined}
                     sub={`${Math.round(Number(overall.percent_used))}% of ${money(overall.amount_minor)} used`} delay={0.15} />
                 ) : (
-                  <Reveal delay={0.15} className="py-4 md:py-0 md:pl-6">
+                  <Reveal delay={0.15} className="py-4 md:py-0">
                     <Eyebrow>Remaining budget</Eyebrow>
                     <Button variant="link" className="mt-1.5 h-auto p-0 text-[15px]" asChild>
                       <Link to="/budgets">Set a monthly budget <ArrowRight className="size-4" /></Link>
@@ -112,17 +124,19 @@ export default function HomeView() {
 
       {/* AI insights */}
       {notes.length > 0 && (
-        <section aria-labelledby="insights-h" className="relative overflow-hidden rounded-2xl bg-foreground p-6 text-background md:p-8">
-          <div aria-hidden className="pointer-events-none absolute -top-24 -right-24 size-72 rounded-full bg-lime opacity-25 blur-3xl" />
+        <Reveal as="section" aria-labelledby="insights-h" className="relative overflow-hidden rounded-[20px] bg-[#141618] p-6 text-[#f2f2ec] md:p-10">
+          <motion.div aria-hidden className="pointer-events-none absolute -top-32 -right-24 size-96 rounded-full bg-lime opacity-25 blur-3xl"
+            animate={{ x: [0, -30, 0], y: [0, 20, 0] }} transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }} />
+          <div aria-hidden className="pointer-events-none absolute -bottom-40 left-1/3 size-80 rounded-full bg-violet opacity-20 blur-3xl" />
           <div className="relative flex items-center justify-between">
             <p id="insights-h" className="flex items-center gap-2 text-[12px] font-medium tracking-[0.14em] uppercase opacity-70"><Sparkles className="size-3.5" /> Insights</p>
-            <Button variant="ghost" size="sm" className="text-background hover:bg-background/10 hover:text-background" asChild>
+            <Button variant="ghost" size="sm" className="text-[#f2f2ec] hover:bg-white/10 hover:text-[#f2f2ec]" asChild>
               <Link to="/ask">Ask about it <ArrowUpRight /></Link>
             </Button>
           </div>
           <ul className="relative mt-5 grid gap-6 md:grid-cols-3 md:gap-8">
             {notes.slice(0, 3).map((n, i) => (
-              <motion.li key={n.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + i * 0.06 }}>
+              <motion.li key={n.id} initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: 0.1 + i * 0.08, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}>
                 <p className="font-display text-[24px] leading-[1.1] md:text-[26px]">
                   {n.tone !== 'neutral' && <span className={cn('mr-2 inline-block size-2 -translate-y-1 rounded-full', n.tone === 'danger' ? 'bg-[#ef7a72]' : n.tone === 'warning' ? 'bg-[#f0c060]' : 'bg-lime')} />}
                   {n.title}
@@ -131,11 +145,11 @@ export default function HomeView() {
               </motion.li>
             ))}
           </ul>
-        </section>
+        </Reveal>
       )}
 
       {/* Trend + categories */}
-      <section className="grid gap-10 lg:grid-cols-[1.65fr_1fr] lg:gap-12">
+      <Reveal as="section" className="grid gap-10 lg:grid-cols-[1.65fr_1fr] lg:gap-14">
         <div className="min-w-0">
           <SectionTitle
             title="Spending trend"
@@ -156,16 +170,16 @@ export default function HomeView() {
           {range.isLoading ? <Skeleton className="mt-5 h-64 w-full rounded-lg" /> : cats.length === 0 ? (
             <EmptyState title="Nothing spent yet" body="Categories appear here as you add expenses." />
           ) : (
-            <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row lg:flex-col 2xl:flex-row 2xl:items-start">
+            <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row lg:flex-col">
               <Donut slices={cats} total={cats.reduce((a, c) => a + c.minor, 0)} size={168} onSelect={openCategory} />
               <div className="w-full min-w-0 flex-1"><BarList slices={cats} colored onSelect={openCategory} /></div>
             </div>
           )}
         </div>
-      </section>
+      </Reveal>
 
       {/* Recent + budgets */}
-      <section className="grid gap-10 lg:grid-cols-[1.65fr_1fr] lg:gap-12">
+      <Reveal as="section" className="grid gap-10 lg:grid-cols-[1.65fr_1fr] lg:gap-14">
         <div className="min-w-0">
           <SectionTitle title="Recent" action={<Button variant="ghost" size="sm" asChild><Link to="/activity">View all <ArrowRight /></Link></Button>} />
           <div className="mt-2">
@@ -215,7 +229,7 @@ export default function HomeView() {
             )}
           </div>
         </div>
-      </section>
+      </Reveal>
     </div>
   );
 }

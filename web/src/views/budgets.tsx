@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog, FormField, Notice, ResponsiveSheet } from '@/components/app/overlay';
-import { EmptyState, ErrorState, Eyebrow, Glyph, Meter, PageHeading, StatusDot } from '@/components/app/primitives';
+import { AnimatedMoney, EmptyState, ErrorState, Eyebrow, Glyph, Meter, PageHeading, Reveal, StatusDot } from '@/components/app/primitives';
 import { useMoney, useReducedMotion, useToday } from '@/hooks/use-app';
 import { useBudgets } from '@/hooks/use-ledger';
 import { label as periodLabel, monthOf, shift } from '@/lib/period';
@@ -133,15 +133,15 @@ export default function BudgetsView() {
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
-                  <div><Eyebrow>Budget</Eyebrow><p className="num mt-2 text-2xl font-medium">{money(o.amount_minor)}</p></div>
-                  <div><Eyebrow>Spent</Eyebrow><p className="num mt-2 text-2xl font-medium">{money(o.spent_minor)}</p></div>
+                  <div><Eyebrow>Budget</Eyebrow><p className="mt-2 text-[26px] font-medium tracking-[-0.02em]"><AnimatedMoney value={o.amount_minor} format={(m) => money(m)} /></p></div>
+                  <div><Eyebrow>Spent</Eyebrow><p className="mt-2 text-[26px] font-medium tracking-[-0.02em]"><AnimatedMoney value={o.spent_minor} format={(m) => money(m)} /></p></div>
                   <div>
                     <Eyebrow>{o.remaining_minor < 0 ? 'Over by' : 'Remaining'}</Eyebrow>
-                    <p className={cn('num mt-2 text-2xl font-medium', o.remaining_minor < 0 && 'text-danger')}>{money(Math.abs(o.remaining_minor))}</p>
+                    <p className={cn('mt-2 text-[26px] font-medium tracking-[-0.02em]', o.remaining_minor < 0 && 'text-danger')}><AnimatedMoney value={Math.abs(o.remaining_minor)} format={(m) => money(m)} /></p>
                   </div>
                   <p className="col-span-2 flex items-center gap-2 text-sm text-muted-foreground sm:col-span-3"><StatusDot tone={o.status} /> {STATUS_TEXT[o.status]}</p>
                 </div>
-                <div className="flex gap-2 md:flex-col">
+                <div className="flex gap-2 md:flex-col md:items-stretch">
                   <Button variant="outline" size="sm" onClick={() => openEditor(o)}><Pencil /> Edit</Button>
                   <Button variant="ghost" size="sm" onClick={() => setDel(o)}><Trash2 /> Remove</Button>
                 </div>
@@ -157,14 +157,21 @@ export default function BudgetsView() {
 
           {/* Alerts */}
           {b && b.categories.some((x) => x.status !== 'ok') && (
-            <div className="space-y-2" aria-label="Budget alerts">
+            <Reveal as="section" aria-label="Budget alerts" className="divide-y border-y">
               {b.categories.filter((x) => x.status !== 'ok').map((x) => (
-                <Notice key={x.id} tone={x.status === 'over' ? 'danger' : 'warning'}>
-                  <span className="font-medium">{x.category?.name}</span>{' '}
-                  {x.status === 'over' ? `is ${money(-x.remaining_minor)} over its ${money(x.amount_minor)} budget.` : `has used ${Math.round(Number(x.percent_used))}% — ${money(x.remaining_minor)} left.`}
-                </Notice>
+                <div key={x.id} className="flex items-center gap-3 py-3.5 text-[14.5px]">
+                  <span className="relative flex size-2">
+                    <span className={cn('absolute inline-flex size-full animate-ping rounded-full opacity-50', x.status === 'over' ? 'bg-danger' : 'bg-warning')} />
+                    <span className={cn('relative inline-flex size-2 rounded-full', x.status === 'over' ? 'bg-danger' : 'bg-warning')} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{x.category?.name}</span>{' '}
+                    <span className="text-muted-foreground">{x.status === 'over' ? `is ${money(-x.remaining_minor)} over its ${money(x.amount_minor)} budget.` : `has used ${Math.round(Number(x.percent_used))}% — ${money(x.remaining_minor)} left.`}</span>
+                  </span>
+                  <span className={cn('num text-xs font-medium', x.status === 'over' ? 'text-danger' : 'text-warning')}>{Math.round(Number(x.percent_used))}%</span>
+                </div>
               ))}
-            </div>
+            </Reveal>
           )}
 
           {/* Categories */}
@@ -180,8 +187,9 @@ export default function BudgetsView() {
             ) : (
               <ul className="grid gap-3 md:grid-cols-2">
                 {b.categories.map((x, i) => (
-                  <motion.li key={x.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}
-                    className={cn('rounded-xl border bg-card p-5', x.status === 'over' && 'border-danger/40')}>
+                  <motion.li key={x.id} initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}
+                    transition={{ delay: i * 0.06, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                    className={cn('lift rounded-xl border bg-card p-5', x.status === 'over' && 'border-danger/40')}>
                     <div className="flex items-center gap-3">
                       <Glyph category={x.category ? { id: x.category.id, name: x.category.name, color: x.category.color } : null} size="sm" />
                       <button type="button" className="min-w-0 flex-1 truncate text-left text-[15px] font-medium hover:underline"
