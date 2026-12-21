@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { ApiError } from '../../src/api/client';
 import { auth } from '../../src/api/endpoints';
+import { useAuth } from '../../src/auth/AuthProvider';
 import { errorMessage } from '../../src/format';
 import { Banner, Button, Field, Screen, Text } from '../../src/ui/components';
 import { space } from '../../src/ui/theme';
@@ -15,6 +16,7 @@ function deviceTimezone(): string {
 }
 
 export default function Register() {
+  const { signIn } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -33,11 +35,23 @@ export default function Register() {
     setError(null);
     try {
       await auth.register({ email: email.trim(), password, display_name: name.trim(), timezone: deviceTimezone() });
-      router.replace({ pathname: '/verify', params: { email: email.trim() } });
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) {
         const fe = err.fieldErrors();
         setErrors(Object.fromEntries(Object.entries(fe).map(([k, v]) => [k, v[0]])));
+      }
+      setError(errorMessage(err));
+      setBusy(false);
+      return;
+    }
+    // The server verifies new accounts at sign-up when email is turned off, so sign straight in.
+    // A server that still sends verification emails answers email_not_verified: show the verify screen.
+    try {
+      await signIn(email.trim(), password);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'email_not_verified') {
+        router.replace({ pathname: '/verify', params: { email: email.trim() } });
+        return;
       }
       setError(errorMessage(err));
     } finally {

@@ -48,9 +48,10 @@ copy .env.example .env      # then set MONGODB_URI and NVIDIA_API_KEY (never com
 .venv\Scripts\python -m app.cli migrate
 .venv\Scripts\python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
-In development, emails (verification / reset links) are **not sent**: they are written as `.eml` files
-to `backend/var/outbox/` and clearly marked `[DEV OUTBOX - NOT SENT]`. Production refuses to start
-without a real SMTP provider (`EMAIL_BACKEND=smtp`).
+Email is **off by default** (`EMAIL_BACKEND=disabled`): new accounts are verified at sign-up, people
+sign in right after creating an account, and password reset by email is unavailable. To turn email
+back on, set `EMAIL_BACKEND=smtp` with SMTP settings (or `dev_outbox` locally, which writes `.eml`
+files to `backend/var/outbox/` instead of sending).
 
 ### Environment variables (`backend/.env`)
 | Variable | Required | Purpose |

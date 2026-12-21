@@ -48,7 +48,6 @@ export default function SignIn() {
       <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password"
         textContentType="password" onSubmitEditing={submit} />
       <Button title="Sign in" onPress={submit} loading={busy} />
-      <Button title="Forgot password?" kind="ghost" onPress={() => router.push('/forgot')} style={{ marginTop: space.sm }} />
       <Button title="Create an account" kind="secondary" onPress={() => router.push('/register')} style={{ marginTop: space.lg }} />
     </Screen>
   );

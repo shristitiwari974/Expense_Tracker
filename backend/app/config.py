@@ -48,8 +48,9 @@ class Settings(BaseSettings):
     login_failure_window_seconds: int = 900
     auth_requests_per_ip_per_minute: int = 30
 
-    # Email
-    email_backend: Literal["dev_outbox", "smtp"] = "dev_outbox"
+    # Email. "disabled" (default): no email is sent, new accounts are verified at sign-up and
+    # password reset by email is unavailable. "smtp": real delivery. "dev_outbox": .eml files (dev/tests).
+    email_backend: Literal["disabled", "dev_outbox", "smtp"] = "disabled"
     email_from: str = "no-reply@example.com"
     smtp_host: str = ""
     smtp_port: int = 587
@@ -74,13 +75,17 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _production_guards(self) -> Settings:
         if self.app_env == "production":
-            if self.email_backend != "smtp":
-                raise ValueError("EMAIL_BACKEND must be 'smtp' in production (dev_outbox is development-only)")
+            if self.email_backend == "dev_outbox":
+                raise ValueError("EMAIL_BACKEND=dev_outbox is development-only; use 'smtp' or 'disabled' in production")
             if self.argon2_memory_cost_kib < 19456 or self.argon2_time_cost < 2:
                 raise ValueError("argon2 parameters below OWASP minimum are not allowed in production")
-            if not self.require_verified_email_for_login:
+            if self.email_enabled and not self.require_verified_email_for_login:
                 raise ValueError("email verification cannot be disabled in production")
         return self
+
+    @property
+    def email_enabled(self) -> bool:
+        return self.email_backend != "disabled"
 
     @property
     def cors_origins(self) -> list[str]:

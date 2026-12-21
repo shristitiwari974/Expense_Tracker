@@ -24,7 +24,15 @@ from pymongo.errors import DuplicateKeyError
 from app.config import get_settings
 from app.core import audit, ratelimit
 from app.core.email import OutgoingEmail, send_email
-from app.core.errors import AppError, Forbidden, ReauthRequired, Unauthenticated, ValidationFailed
+from app.core.errors import (
+    AppError,
+    Conflict,
+    Forbidden,
+    ReauthRequired,
+    ServiceUnavailable,
+    Unauthenticated,
+    ValidationFailed,
+)
 from app.core.logging import log_event
 from app.core.security import (
     dummy_password_hash,
@@ -46,6 +54,7 @@ LAST_SEEN_WRITE_INTERVAL = timedelta(minutes=5)
 GENERIC_REGISTER_MESSAGE = (
     "If this email can be registered, we've sent a verification link to it. Check your inbox."
 )
+REGISTERED_NO_EMAIL_MESSAGE = "Account created. You can sign in now."
 GENERIC_RESET_MESSAGE = "If an account exists for this email, we've sent password reset instructions."
 GENERIC_RESEND_MESSAGE = "If this account needs verification, we've sent a new link."
 
@@ -131,7 +140,12 @@ def register(*, email: str, password: str, display_name: str, currency: str, tim
     email_norm = normalize_email(email)
     _check_password_policy(password, email_norm, display_name)
     db = get_db()
+    email_enabled = get_settings().email_enabled
     existing = db.users.find_one({"email_normalized": email_norm}, {"_id": 1, "email": 1})
+    if existing and not email_enabled:
+        # Without email there is no private channel to tell the owner, so say so directly.
+        audit.record("auth.register_existing_email", user_id=existing["_id"], ip=ip)
+        raise Conflict("An account with this email already exists. Sign in instead.", code="email_taken")
     if existing:
         # Do not reveal that the address is taken; tell the owner instead (rate limited per address).
         try:
@@ -151,23 +165,30 @@ def register(*, email: str, password: str, display_name: str, currency: str, tim
     user_id = new_id()
     pw_hash = hash_password(password)
 
-    def txn(s: ClientSession) -> str:
+    def txn(s: ClientSession) -> str | None:
         db.users.insert_one({
             "_id": user_id, "email": email.strip(), "email_normalized": email_norm, "password_hash": pw_hash,
-            "email_verified_at": None, "status": "active", "password_changed_at": now, "last_login_at": None,
+            # With email disabled there is no way to verify, so the account counts as verified at sign-up.
+            "email_verified_at": None if email_enabled else now,
+            "status": "active", "password_changed_at": now, "last_login_at": None,
             "profile": {"display_name": display_name, "full_name": None, "onboarding_completed_at": None},
             "preferences": default_preferences(currency, timezone),
             "created_at": now, "updated_at": now, "version": 1,
         }, session=s)
-        token = _issue_one_time_token(user_id, "verify_email", timedelta(hours=get_settings().email_verification_ttl_hours), s)
         audit.record("auth.registered", user_id=user_id, session=s, ip=ip)
-        return token
+        if not email_enabled:
+            return None
+        return _issue_one_time_token(user_id, "verify_email", timedelta(hours=get_settings().email_verification_ttl_hours), s)
 
     try:
         token = run_in_transaction(txn)
     except DuplicateKeyError:
+        if not email_enabled:
+            raise Conflict("An account with this email already exists. Sign in instead.", code="email_taken") from None
         # Concurrent registration of the same address: same generic answer.
         return GENERIC_REGISTER_MESSAGE
+    if token is None:
+        return REGISTERED_NO_EMAIL_MESSAGE
     _send_verification(email.strip(), token)
     return GENERIC_REGISTER_MESSAGE
 
@@ -268,7 +289,7 @@ def login(*, email: str, password: str, device_name: str | None, platform: str |
     if user["status"] != "active":
         audit.record("auth.login_failed", user_id=user["_id"], ip=ip, reason="status_" + user["status"])
         raise Forbidden("This account is not active.", code="account_inactive")
-    if s.require_verified_email_for_login and not user.get("email_verified_at"):
+    if s.email_enabled and s.require_verified_email_for_login and not user.get("email_verified_at"):
         raise Forbidden("Verify your email address before signing in.", code="email_not_verified")
 
     ratelimit.clear("login_fail", email_norm, window_seconds=s.login_failure_window_seconds)
@@ -457,6 +478,8 @@ def change_password(ctx: AuthContext, current_password: str, new_password: str, 
 
 def forgot_password(email: str, ip: str | None) -> str:
     _ip_limit(ip)
+    if not get_settings().email_enabled:
+        raise ServiceUnavailable("Password reset by email is not available.", code="email_disabled")
     email_norm = normalize_email(email)
     try:
         ratelimit.hit("forgot_pw", email_norm, limit=3, window_seconds=3600)

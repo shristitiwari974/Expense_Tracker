@@ -3,6 +3,7 @@
 * `SmtpSender`  - real delivery; success is reported only after the SMTP server accepts the message.
 * `DevOutboxSender` - development only: writes .eml files to backend/var/outbox. Settings refuse it
   when APP_ENV=production, so production can never report a "sent" email that went nowhere.
+* `DisabledSender` - EMAIL_BACKEND=disabled: nothing is sent; callers skip email-only flows.
 * Tests install `CapturingSender` via `set_sender`.
 
 Email bodies contain one-time links; they are never logged.
@@ -38,6 +39,11 @@ class DeliveryResult:
 
 class EmailSender(Protocol):
     def send(self, message: OutgoingEmail) -> DeliveryResult: ...
+
+
+class DisabledSender:
+    def send(self, message: OutgoingEmail) -> DeliveryResult:
+        return DeliveryResult(delivered=False, error="email_disabled")
 
 
 class DevOutboxSender:
@@ -95,7 +101,13 @@ _sender: EmailSender | None = None
 def get_sender() -> EmailSender:
     global _sender
     if _sender is None:
-        _sender = SmtpSender() if get_settings().email_backend == "smtp" else DevOutboxSender()
+        backend = get_settings().email_backend
+        if backend == "smtp":
+            _sender = SmtpSender()
+        elif backend == "dev_outbox":
+            _sender = DevOutboxSender()
+        else:
+            _sender = DisabledSender()
     return _sender
 
 
