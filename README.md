@@ -9,6 +9,7 @@ accounts), Module 2 (financial ledger) and the Ask AI assistant (MVP).
 | Backend API | Python 3.12, FastAPI, Pydantic v2, PyMongo | `backend/` |
 | Database | MongoDB Atlas (replica set; multi-document ACID transactions) | — |
 | Mobile (Android + iOS) | React Native + Expo (TypeScript) | `mobile/` |
+| Website | React + Vite (TypeScript) | `web/` |
 | AI model | NVIDIA NIM (OpenAI-compatible API), default `qwen/qwen4-35b-a3b` | `backend/app/ai/` |
 
 Both platforms use the same API, the same auth, and the same ledger. All money rules live in the backend.
@@ -70,11 +71,21 @@ $env:EXPO_PUBLIC_API_BASE_URL="http://10.0.2.2:8000"   # Android emulator; iOS s
 npx expo start
 ```
 
+### 4. Website (`web/`, React + Vite)
+```powershell
+cd web
+npm install
+npm run dev        # http://localhost:5173, talks to the live API on Render by default
+```
+Set `VITE_API_BASE_URL` (see `web/.env.example`) to use another backend. The backend only answers browsers
+from origins listed in its `CORS_ALLOWED_ORIGINS`. `npm run build` writes the static site to `web/dist/`.
+
 ### Tests
 ```powershell
 cd backend; .venv\Scripts\python -m pytest            # unit tests run anywhere; the rest need MONGODB_URI
 cd backend; $env:RUN_LIVE_AI="1"; .venv\Scripts\python -m pytest -m live_ai -s   # optional: demo script against the real model
 cd mobile;  npx jest                                   # runs every test under both iOS and Android presets
+cd web;     npm test                                   # money and form helpers shared with the app
 ```
 See [docs/testing.md](docs/testing.md).
 

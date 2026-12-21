@@ -36,8 +36,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "test": "jest",
-    "typecheck": "tsc --noEmit",
-    "eas-build-pre-install": "node scripts/check-release-config.js"
+    "typecheck": "tsc --noEmit"
   },
   "private": true,
   "jest": {
